@@ -5,7 +5,12 @@ plugins {
 
 android {
     namespace = "app.androlive"
-    compileSdk = 37
+    // Compose 1.13 exige l'API 37.1 au moins pour compiler (targetSdk reste 37).
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "app.androlive"
