@@ -6,7 +6,7 @@ package app.androlive.sim
  * Liste vide : rien de notable, l'UI affiche une ligne d'ambiance.
  *
  * Priorité de la spec : Died, Evolved, DistressWill, TraitGained/ScarFormed, IllnessStarted,
- * Visitor, FellAsleepAlone, TierCrossed vers EMPTY. Les traits et les visiteurs viendront plus tard.
+ * Visitor (et phénomène météo absurde), FellAsleepAlone, TierCrossed vers EMPTY. Les traits et les visiteurs viendront plus tard.
  */
 fun absenceJournal(events: List<SimEvent>, max: Int = 3): List<SimEvent> =
     events.asSequence()
@@ -26,6 +26,7 @@ private fun journalKey(e: SimEvent): Pair<Int, String>? = when (e) {
     is BecameElder -> 1 to "BecameElder"
     is DistressWill -> 2 to "DistressWill"
     is IllnessStarted -> 4 to "Illness:${e.illness}"
+    is WeatherOddity -> 6 to "Oddity"
     is FellAsleepAlone -> 7 to "FellAsleepAlone"
     is TierCrossed -> if (e.to == Tier.EMPTY) 8 to "Empty:${e.need}" else null
     else -> null

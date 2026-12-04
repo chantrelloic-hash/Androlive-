@@ -18,6 +18,11 @@ private const val NANOS_PER_HOUR = 3_600_000_000_000.0
  * une fenêtre de sommeil s'ouvre ou se ferme, un sommeil se termine, un âge de passage,
  * une maladie, la clôture du jour à 4 h. Les événements sont donc datés exactement.
  *
+ * Avec un [climate], la météo de chaque heure locale (prise à son début) module les baisses,
+ * et les tirages des maladies saisonnières se font au début de chaque heure locale franchie
+ * strictement après `lastUpdate` : le résultat ne dépend pas du découpage des appels.
+ * Sans climat (tests), il n'y a ni météo ni Rhume ni Coup de chaleur.
+ *
  * Si [to] n'est pas après `lastUpdate` (horloge qui recule), rien ne change.
  * Une créature morte ne bouge plus : la simulation s'arrête à l'instant de la mort.
  */
@@ -26,6 +31,7 @@ fun simulate(
     to: Instant,
     zone: ZoneId,
     tuning: Tuning = Tuning.DEFAULT,
+    climate: Climate? = null,
 ): SimResult {
     if (!to.isAfter(state.lastUpdate)) return SimResult(state, emptyList())
     if (state.phase == Phase.DEAD) return SimResult(state, emptyList())
@@ -34,10 +40,14 @@ fun simulate(
     val events = mutableListOf<SimEvent>()
     var c = normalize(state, state.lastUpdate, tuning)
     var t = state.lastUpdate
+    val start = state.lastUpdate
 
     while (true) {
         c = transitions(c, t, zone, tuning, events)
         if (c.phase == Phase.DEAD) return SimResult(c, events)
+        if (climate != null && t.isAfter(start) && t == hourStart(t, zone)) {
+            c = hourlyWeather(c, t, zone, climate, tuning, events)
+        }
         if (!t.isBefore(end)) break
 
         if (c.phase == Phase.EGG) {
@@ -48,7 +58,12 @@ fun simulate(
 
         val windows = tuning.sleepWindows[c.lineage].orEmpty()
         val inWindow = inWindow(t, zone, windows)
-        val rates = Need.entries.associateWith { effectiveRate(c, it, rate(c, it, inWindow, tuning)) }
+        val weather = climate?.let { weatherAt(it, hourStart(t, zone), zone, tuning) }
+        val extra = combine(
+            weather?.let { w -> c.lineage?.let { weatherFactors(it, w, tuning) } } ?: NeedFactors.NEUTRAL,
+            illnessFactors(c, tuning),
+        )
+        val rates = Need.entries.associateWith { effectiveRate(c, it, rate(c, it, inWindow, tuning, extra[it])) }
         val distressRate = distressRate(c, tuning)
 
         var cut = minOf(end, nextLocalHour(t, zone))
@@ -60,6 +75,7 @@ fun simulate(
         cutAt(c.dayStart?.let { dayEnd(it, zone, tuning) })
         cutAt(nextAgeTransition(c, tuning))
         cutAt(nextIllnessOnset(c, tuning))
+        cutAt(c.selfCureAt.values.minOrNull())
 
         val crossings = Need.entries.mapNotNull { nextCrossing(c, it, rates.getValue(it), t, tuning) }
         val distressCrossing = nextDistressCrossing(c.distress, distressRate, t, tuning)
@@ -112,14 +128,17 @@ fun simulate(
 /**
  * Point d'entrée réel : fait avancer chaque membre du foyer.
  * Au MVP il n'y a aucune règle d'interaction : on délègue à [simulate].
+ * La météo vient de la graine du foyer et de l'[hemisphere] ; null = pas de météo.
  */
 fun simulateHousehold(
     household: Household,
     to: Instant,
     zone: ZoneId,
     tuning: Tuning = Tuning.DEFAULT,
+    hemisphere: Hemisphere? = null,
 ): HouseholdResult {
-    val results = household.members.mapValues { (_, creature) -> simulate(creature, to, zone, tuning) }
+    val climate = hemisphere?.let { Climate(household.weatherSeed, it) }
+    val results = household.members.mapValues { (_, creature) -> simulate(creature, to, zone, tuning, climate) }
     return HouseholdResult(
         household = household.copy(members = results.mapValues { it.value.state }),
         events = results.values.associate { it.state.id to it.events },
@@ -220,6 +239,11 @@ private fun transitions(
         }
     }
 
+    // Guérison spontanée (Rhume).
+    for ((illness, at) in c.selfCureAt) {
+        if (!t.isBefore(at) && illness in c.illnesses) c = c.cure(illness, at, events)
+    }
+
     // Sommeil.
     val windows = tuning.sleepWindows[c.lineage].orEmpty()
     val energy = c.needs.energy
@@ -315,8 +339,11 @@ private fun nextDistressCrossing(value: Double, rate: Double, t: Instant, tuning
     return target to t.plusHours((target - value) / rate)
 }
 
-/** Variation par heure d'un besoin (négative quand il baisse), tous coefficients appliqués. */
-internal fun rate(c: Creature, need: Need, inWindow: Boolean, tuning: Tuning): Double {
+/**
+ * Variation par heure d'un besoin (négative quand il baisse), tous coefficients appliqués.
+ * [extra] : coefficient de météo et de maladies, sur la baisse seulement.
+ */
+internal fun rate(c: Creature, need: Need, inWindow: Boolean, tuning: Tuning, extra: Double = 1.0): Double {
     val lineage = c.lineage ?: return 0.0
     val phaseFactor = tuning.phaseFactors[c.phase]?.get(need) ?: return 0.0
     if (need == Need.ENERGY && c.asleep) return tuning.sleepEnergyGainPerHour
@@ -330,7 +357,7 @@ internal fun rate(c: Creature, need: Need, inWindow: Boolean, tuning: Tuning): D
     factor *= if (c.asleep) tuning.asleepFactors[need] else 1.0
     if (need == Need.ENERGY && inWindow) factor *= tuning.awakeInWindowEnergyFactor
 
-    var decay = base * factor
+    var decay = base * factor * extra
     if (need == Need.MOOD && lineage == Lineage.MOTTE && c.needs.clean > tuning.motteTooCleanAbove) {
         decay += tuning.motteTooCleanMoodPerHour
     }
@@ -396,3 +423,88 @@ internal fun windowEnd(t: Instant, zone: ZoneId, windows: List<SleepWindow>): In
 }
 
 internal fun Instant.plusHours(hours: Double): Instant = plusNanos((hours * NANOS_PER_HOUR).roundToLong())
+
+/** Début de l'heure locale qui contient [t]. */
+internal fun hourStart(t: Instant, zone: ZoneId): Instant = t.atZone(zone).truncatedTo(ChronoUnit.HOURS).toInstant()
+
+private fun combine(a: NeedFactors, b: NeedFactors) = NeedFactors(
+    hunger = a.hunger * b.hunger,
+    clean = a.clean * b.clean,
+    mood = a.mood * b.mood,
+    energy = a.energy * b.energy,
+)
+
+/** Produit des effets des maladies actives, borné pour chaque besoin. */
+internal fun illnessFactors(c: Creature, tuning: Tuning): NeedFactors =
+    c.illnesses.keys.mapNotNull { tuning.illnessEffects[it] }
+        .fold(NeedFactors.NEUTRAL, ::combine)
+        .let {
+            val max = tuning.illnessFactorMax
+            NeedFactors(it.hunger.coerceAtMost(max), it.clean.coerceAtMost(max), it.mood.coerceAtMost(max), it.energy.coerceAtMost(max))
+        }
+
+/** Retire une maladie et tout ce qui la suit. */
+internal fun Creature.cure(illness: Illness, at: Instant, events: MutableList<SimEvent>): Creature {
+    events += IllnessCured(at, illness)
+    return copy(
+        illnesses = illnesses - illness,
+        cureProgress = cureProgress - illness,
+        selfCureAt = selfCureAt - illness,
+        coolSince = if (illness == Illness.COUP_DE_CHALEUR) null else coolSince,
+    )
+}
+
+/**
+ * Au début de chaque heure locale : phénomène absurde (début de bloc de 6 h), suivi du
+ * Coup de chaleur au frais, tirages du Rhume et du Coup de chaleur. Les tirages dépendent
+ * de la graine, de la créature et de l'heure : rejouer la même heure donne le même résultat.
+ */
+private fun hourlyWeather(
+    creature: Creature,
+    t: Instant,
+    zone: ZoneId,
+    climate: Climate,
+    tuning: Tuning,
+    events: MutableList<SimEvent>,
+): Creature {
+    if (creature.phase == Phase.EGG || creature.phase == Phase.DEAD) return creature
+    var c = creature
+    val w = weatherAt(climate, t, zone, tuning)
+    if (t.atZone(zone).hour % 6 == 0) w.oddity?.let { events += WeatherOddity(t, it) }
+
+    if (Illness.COUP_DE_CHALEUR in c.illnesses) {
+        val since = c.coolSince
+        c = when {
+            since != null && !t.isBefore(since.plus(tuning.heatCoolFor)) -> c.cure(Illness.COUP_DE_CHALEUR, t, events)
+            w.tempC < tuning.heatCoolBelowC -> if (since == null) c.copy(coolSince = t) else c
+            else -> c.copy(coolSince = null)
+        }
+    }
+
+    val seed = climate.seed xor (c.id * -0x61c8864680b583ebL)
+    val hour = Math.floorDiv(t.epochSecond, 3600L)
+    fun room() = c.illnesses.size < tuning.maxIllnesses
+
+    val chilly = w.tempC < tuning.coldBelowC || w.isWet
+    val weak = c.needs.clean < tuning.rhumeCleanBelow || c.needs.energy < tuning.rhumeEnergyBelow
+    if (Illness.RHUME !in c.illnesses && room() && chilly && weak) {
+        val chance = if (c.lineage == Lineage.PLUMO) tuning.rhumeChancePlumo else tuning.rhumeChancePerHour
+        if (unit(seed, RHUME_ROLL, hour) < chance) {
+            val span = tuning.rhumeMax.minus(tuning.rhumeMin).toSeconds()
+            val length = tuning.rhumeMin.plusSeconds((unit(seed, RHUME_LENGTH, hour) * span).toLong())
+            events += IllnessStarted(t, Illness.RHUME)
+            c = c.copy(
+                illnesses = c.illnesses + (Illness.RHUME to t),
+                selfCureAt = c.selfCureAt + (Illness.RHUME to t.plus(length)),
+            )
+        }
+    }
+    val hot = w.tempC > tuning.heatAboveC && c.needs.hunger < tuning.heatHungerBelow
+    if (Illness.COUP_DE_CHALEUR !in c.illnesses && room() && hot) {
+        if (unit(seed, HEAT_ROLL, hour) < tuning.heatChancePerHour) {
+            events += IllnessStarted(t, Illness.COUP_DE_CHALEUR)
+            c = c.copy(illnesses = c.illnesses + (Illness.COUP_DE_CHALEUR to t), coolSince = null)
+        }
+    }
+    return c
+}

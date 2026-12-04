@@ -100,6 +100,78 @@ data class Tuning(
     val maigrichonAfter: Duration = Duration.ofHours(12),
     val maigrichonCureMeals: Int = 2,
     val maxIllnesses: Int = 2,
+    /** Rhume : froid (sous [coldBelowC]) ou pluie, et propreté ou énergie basses. */
+    val rhumeCleanBelow: Double = 50.0,
+    val rhumeEnergyBelow: Double = 30.0,
+    val rhumeChancePerHour: Double = 0.02,
+    val rhumeChancePlumo: Double = 0.04,
+    /** Le Rhume guérit seul après une durée tirée entre ces deux bornes. */
+    val rhumeMin: Duration = Duration.ofHours(24),
+    val rhumeMax: Duration = Duration.ofHours(36),
+    /** Coup de chaleur : au-dessus de [heatAboveC] avec la faim sous ce seuil. */
+    val heatHungerBelow: Double = 40.0,
+    val heatChancePerHour: Double = 0.03,
+    /** Guéri après ce temps passé d'affilée sous [heatCoolBelowC]. */
+    val heatCoolBelowC: Double = 28.0,
+    val heatCoolFor: Duration = Duration.ofHours(3),
+    /** Effets des maladies (× sur la baisse) ; le produit est borné à [illnessFactorMax]. */
+    val illnessEffects: Map<Illness, NeedFactors> = mapOf(
+        Illness.RHUME to NeedFactors(hunger = 1.2, energy = 1.2),
+        Illness.COUP_DE_CHALEUR to NeedFactors(mood = 1.3, energy = 1.3),
+    ),
+    val illnessFactorMax: Double = 1.3,
+    /** Soigner : humeur +3 ; sans maladie à soigner, humeur −1. Une fois par heure au plus. */
+    val healMood: Double = 3.0,
+    val healRefusedMood: Double = -1.0,
+    val healPerHour: Int = 1,
+    // ---- Météo ----
+    val snowBelowC: Double = 2.0,
+    val coldBelowC: Double = 5.0,
+    val heatAboveC: Double = 30.0,
+    val oddityChance: Double = 1.0 / 150,
+    val waveChance: Double = 0.15,
+    val waveC: Double = 8.0,
+    val weatherFactorMin: Double = 0.7,
+    val weatherFactorMax: Double = 1.3,
+    /** Probabilité de garder le même temps d'un bloc de 6 h au suivant. */
+    val skyStay: Double = 0.6,
+    /** Tirage du temps par saison (soleil, nuages, pluie, orage, brouillard). */
+    val skyWeights: Map<Season, Map<Sky, Double>> = mapOf(
+        Season.WINTER to skies(0.25, 0.35, 0.25, 0.02, 0.13),
+        Season.SPRING to skies(0.35, 0.30, 0.25, 0.05, 0.05),
+        Season.SUMMER to skies(0.55, 0.20, 0.12, 0.10, 0.03),
+        Season.AUTUMN to skies(0.25, 0.30, 0.30, 0.05, 0.10),
+    ),
+    /** Table Effets par espèce du DESIGN.md (les hybrides arrivent en V3). */
+    val skyEffects: Map<Lineage, Map<Sky, NeedFactors>> = mapOf(
+        Lineage.BULBE to mapOf(
+            Sky.SUN to NeedFactors(clean = 1.2),
+            Sky.RAIN to NeedFactors(mood = 0.7),
+            Sky.STORM to NeedFactors(mood = 1.1),
+            Sky.FOG to NeedFactors(mood = 0.8),
+        ),
+        Lineage.PLUMO to mapOf(
+            Sky.SUN to NeedFactors(mood = 0.8),
+            Sky.RAIN to NeedFactors(mood = 1.3),
+            Sky.STORM to NeedFactors(energy = 1.2),
+            Sky.FOG to NeedFactors(mood = 1.1),
+        ),
+        Lineage.MOTTE to mapOf(
+            Sky.SUN to NeedFactors(energy = 0.9),
+            Sky.RAIN to NeedFactors(clean = 1.3, mood = 0.9),
+        ),
+    ),
+    val coldEffects: Map<Lineage, NeedFactors> = mapOf(
+        Lineage.BULBE to NeedFactors(energy = 1.3),
+        Lineage.PLUMO to NeedFactors(hunger = 1.2, energy = 1.2),
+        Lineage.MOTTE to NeedFactors(hunger = 1.1),
+    ),
+    /** Bulbe : propreté ×1,5 dans le DESIGN.md, ramenée à 1,3 par la borne. */
+    val heatEffects: Map<Lineage, NeedFactors> = mapOf(
+        Lineage.BULBE to NeedFactors(clean = 1.5),
+        Lineage.PLUMO to NeedFactors(hunger = 0.8),
+        Lineage.MOTTE to NeedFactors(mood = 1.2),
+    ),
     // ---- Actions ----
     val playMood: Double = 25.0,
     val playMoodPlumo: Double = 35.0,
@@ -144,6 +216,9 @@ data class Tuning(
         val DEFAULT = Tuning()
     }
 }
+
+private fun skies(sun: Double, clouds: Double, rain: Double, storm: Double, fog: Double): Map<Sky, Double> =
+    linkedMapOf(Sky.SUN to sun, Sky.CLOUDS to clouds, Sky.RAIN to rain, Sky.STORM to storm, Sky.FOG to fog)
 
 /** Plage horaire locale [start, end), qui passe minuit si end <= start. */
 data class SleepWindow(val start: LocalTime, val end: LocalTime) {

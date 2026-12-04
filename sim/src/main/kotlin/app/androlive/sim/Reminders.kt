@@ -19,8 +19,9 @@ fun upcomingReminders(
     zone: ZoneId,
     horizon: Duration = Duration.ofDays(4),
     tuning: Tuning = Tuning.DEFAULT,
+    climate: Climate? = null,
 ): List<Reminder> =
-    simulate(state, state.lastUpdate.plus(horizon), zone, tuning).events.mapNotNull { e ->
+    simulate(state, state.lastUpdate.plus(horizon), zone, tuning, climate).events.mapNotNull { e ->
         when {
             e is TierCrossed && e.to == Tier.URGENT && e.from == Tier.OK && e.need == Need.HUNGER ->
                 Reminder(e.at, ReminderKind.HUNGER_URGENT)

@@ -90,6 +90,10 @@ data class Creature(
     val illnesses: Map<Illness, Instant> = emptyMap(),
     /** Progrès de guérison (repas pour Maigrichon). */
     val cureProgress: Map<Illness, Int> = emptyMap(),
+    /** Guérison spontanée prévue (Rhume). */
+    val selfCureAt: Map<Illness, Instant> = emptyMap(),
+    /** Coup de chaleur : début de la série d'heures au frais en cours ; null sinon. */
+    val coolSince: Instant? = null,
     /** Compteurs depuis le début de la phase (pilotent l'évolution). */
     val phaseStats: CareStats = CareStats(),
     /** Compteurs du jour simulé en cours (clos à 4 h locale, deviennent un DayClosed). */
@@ -128,13 +132,22 @@ enum class SleepKind {
     COLLAPSE,
 }
 
-/** Actions du joueur. Soigner arrive à l'étape 4 bis. */
-enum class ActionType { FEED_MEAL, FEED_TREAT, FEED_ODD, WASH, PLAY, BED, PET }
+/** Actions du joueur. */
+enum class ActionType { FEED_MEAL, FEED_TREAT, FEED_ODD, WASH, PLAY, BED, PET, HEAL }
 
 data class ActionRecord(val type: ActionType, val at: Instant)
 
-/** Maladies cosmétiques du MVP (Rhume et Coup de chaleur arrivent avec la météo, étape 4 bis). */
-enum class Illness { MOISI, MAIGRICHON }
+/**
+ * Maladies du MVP. Aucune ne tue ni ne touche la détresse. [healable] : guérie par Soigner.
+ * Moisi : laver ; Maigrichon : 2 repas ; Rhume : seul en 24 à 36 h, ou Soigner ;
+ * Coup de chaleur : laver, ou 3 h d'affilée au frais.
+ */
+enum class Illness(val healable: Boolean) {
+    MOISI(false),
+    MAIGRICHON(false),
+    RHUME(true),
+    COUP_DE_CHALEUR(false),
+}
 
 enum class DeathCause { NEGLECT, OLD_AGE }
 
@@ -142,6 +155,8 @@ enum class DeathCause { NEGLECT, OLD_AGE }
 data class Household(
     val id: Long,
     val members: Map<Role, Creature>,
+    /** Graine de la météo, tirée une fois à la création du foyer. */
+    val weatherSeed: Long = 0L,
 )
 
 data class SimResult(val state: Creature, val events: List<SimEvent>)

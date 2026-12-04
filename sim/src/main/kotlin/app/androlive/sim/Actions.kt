@@ -14,8 +14,9 @@ fun applyAction(
     at: Instant,
     zone: ZoneId,
     tuning: Tuning = Tuning.DEFAULT,
+    climate: Climate? = null,
 ): SimResult {
-    val simulated = simulate(state, at, zone, tuning)
+    val simulated = simulate(state, at, zone, tuning, climate)
     val events = simulated.events.toMutableList()
     var c = simulated.state
     val now = maxOf(at, c.lastUpdate) // si l'horloge a reculé, l'action reste datée après l'état
@@ -70,8 +71,7 @@ fun applyAction(
             if (action == ActionType.FEED_MEAL && Illness.MAIGRICHON in c.illnesses) {
                 val meals = (c.cureProgress[Illness.MAIGRICHON] ?: 0) + 1
                 c = if (meals >= tuning.maigrichonCureMeals) {
-                    events += IllnessCured(now, Illness.MAIGRICHON)
-                    c.copy(illnesses = c.illnesses - Illness.MAIGRICHON, cureProgress = c.cureProgress - Illness.MAIGRICHON)
+                    c.cure(Illness.MAIGRICHON, now, events)
                 } else {
                     c.copy(cureProgress = c.cureProgress + (Illness.MAIGRICHON to meals))
                 }
@@ -81,9 +81,9 @@ fun applyAction(
             val second = countRecent(ActionType.WASH) > 0
             c = c.withNeed(Need.CLEAN, 100.0)
             if (second) c = c.withNeed(Need.MOOD, c.needs.mood + tuning.secondWashMood)
-            if (Illness.MOISI in c.illnesses) {
-                events += IllnessCured(now, Illness.MOISI)
-                c = c.copy(illnesses = c.illnesses - Illness.MOISI)
+            // Laver guérit Moisi et rafraîchit d'un Coup de chaleur.
+            for (illness in listOf(Illness.MOISI, Illness.COUP_DE_CHALEUR)) {
+                if (illness in c.illnesses) c = c.cure(illness, now, events)
             }
         }
         ActionType.PLAY -> {
@@ -94,6 +94,12 @@ fun applyAction(
         }
         ActionType.PET -> {
             if (countRecent(ActionType.PET) < tuning.petMaxPerHour) c = c.withNeed(Need.MOOD, c.needs.mood + tuning.petMood)
+        }
+        ActionType.HEAL -> {
+            if (countRecent(ActionType.HEAL) >= tuning.healPerHour) return refuse(RefusalReason.TOO_SOON)
+            val target = c.illnesses.filterKeys { it.healable }.maxByOrNull { it.value }?.key
+                ?: return refuse(RefusalReason.NOT_SICK, tuning.healRefusedMood)
+            c = c.cure(target, now, events).withNeed(Need.MOOD, c.needs.mood + tuning.healMood)
         }
         ActionType.BED -> error("traité plus haut")
     }
