@@ -117,6 +117,14 @@ data class Tuning(
     /** Au-dessus de cette faim, il refuse le repas (« repu ») et boude : humeur −2. */
     val mealRefusedAbove: Double = 95.0,
     val mealRefusedMood: Double = -2.0,
+    val treatHunger: Double = 15.0,
+    val treatMood: Double = 5.0,
+    val treatClean: Double = -5.0,
+    /** Au-delà de 2 friandises par heure, plus de gain d'humeur. */
+    val treatMoodPerHour: Int = 2,
+    /** Aliment bizarre propre à l'espèce (plancton, miette, caillou). */
+    val oddHunger: Double = 20.0,
+    val oddMood: Double = 3.0,
     /** Deuxième lavage dans l'heure : humeur −3. */
     val secondWashMood: Double = -3.0,
     /** Seuils bas de GOOD, OK et URGENT, dans l'ordre décroissant. */

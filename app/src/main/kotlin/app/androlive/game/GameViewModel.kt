@@ -67,7 +67,16 @@ class GameViewModel(private val app: AndroliveApp) : ViewModel() {
     /** Toutes les 30 s pendant que l'écran est visible, pour animer les jauges. */
     fun tick() = launchLocked { show(repository.advance(clock.now())) }
 
-    fun feed() = act(ActionType.FEED_MEAL)
+    fun feed(kind: ActionType = ActionType.FEED_MEAL) = act(kind)
+
+    fun chooseEgg(lineage: Lineage) = launchLocked { show(repository.chooseEgg(lineage, clock.now())) }
+
+    fun name(name: String) = launchLocked {
+        val creature = _state.value.creature ?: return@launchLocked
+        if (name.isBlank()) return@launchLocked
+        repository.rename(creature.id, name)
+        show(repository.advance(clock.now()))
+    }
 
     fun wash() = act(ActionType.WASH)
 
@@ -107,7 +116,7 @@ class GameViewModel(private val app: AndroliveApp) : ViewModel() {
         repository.resetAll()
         clock.reset()
         _state.value = GameUiState()
-        show(repository.advance(clock.now()))
+        welcome()
     }
 
     private fun act(action: ActionType) = launchLocked {

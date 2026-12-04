@@ -304,3 +304,64 @@ class LifeCycleTest {
         }
     }
 }
+
+class SpeciesTest {
+    @Test
+    fun `choisir un oeuf - espece fixee, eclosion 30 min plus tard`() {
+        val egg = creature(lineage = null, phase = Phase.EGG)
+        val chosen = chooseEgg(egg, Lineage.BULBE, T0)
+        assertEquals(Lineage.BULBE, chosen.lineage)
+        assertEquals(T0.plus(Duration.ofMinutes(30)), chosen.hatchAt)
+        // Un œuf déjà choisi ne change plus d'avis.
+        assertEquals(chosen, chooseEgg(chosen, Lineage.MOTTE, T0.plusHours(0)))
+        val hatched = simulate(chosen, T0.plusHours(1), ZONE)
+        assertEquals(Form.BULBE_BEBE, hatched.state.form)
+    }
+
+    @Test
+    fun `un oeuf non choisi n'eclot pas`() {
+        val egg = creature(lineage = null, phase = Phase.EGG)
+        assertEquals(Phase.EGG, simulate(egg, T0.plus(Duration.ofDays(3)), ZONE).state.phase)
+    }
+
+    @Test
+    fun `friandise - faim +15, humeur +5, proprete -5, plus d'humeur apres 2 par heure`() {
+        var c = creature(needs = Needs(40.0, 50.0, 50.0, 80.0))
+        c = applyAction(c, ActionType.FEED_TREAT, T0, ZONE).state
+        assertEquals(55.0, c.needs.hunger, 1e-9)
+        assertEquals(55.0, c.needs.mood, 1e-9)
+        assertEquals(45.0, c.needs.clean, 1e-9)
+        c = applyAction(c, ActionType.FEED_TREAT, T0, ZONE).state
+        c = applyAction(c, ActionType.FEED_TREAT, T0, ZONE).state
+        assertEquals(60.0, c.needs.mood, 1e-9)
+        assertEquals(85.0, c.needs.hunger, 1e-9)
+    }
+
+    @Test
+    fun `aliment bizarre - faim +20, humeur +3, ne salit pas`() {
+        val c = applyAction(creature(needs = Needs(40.0, 50.0, 50.0, 80.0)), ActionType.FEED_ODD, T0, ZONE).state
+        assertEquals(60.0, c.needs.hunger, 1e-9)
+        assertEquals(53.0, c.needs.mood, 1e-9)
+        assertEquals(50.0, c.needs.clean, 1e-9)
+    }
+
+    @Test
+    fun `les 3 especes vivent a des rythmes differents`() {
+        fun after8h(l: Lineage) = simulate(creature(lineage = l), T0.plusHours(8), ZONE).state.needs
+        val bulbe = after8h(Lineage.BULBE)
+        val plumo = after8h(Lineage.PLUMO)
+        val motte = after8h(Lineage.MOTTE)
+        // Plumo a le plus faim, Bulbe se salit le plus, Motte encaisse.
+        assertTrue(plumo.hunger < bulbe.hunger && bulbe.hunger < motte.hunger)
+        assertTrue(bulbe.clean < plumo.clean && plumo.clean < motte.clean)
+    }
+
+    @Test
+    fun `Bulbe est nocturne - il dort le jour`() {
+        val bulbe = creature(lineage = Lineage.BULBE, needs = Needs.FULL.copy(energy = 25.0))
+        // T0 = 12 h : en pleine fenêtre de sommeil de Bulbe (9 h - 17 h).
+        val result = simulate(bulbe, T0.plus(Duration.ofMinutes(1)), ZONE)
+        assertTrue(result.state.asleep)
+        assertEquals(SleepKind.NIGHT, result.state.sleepKind)
+    }
+}

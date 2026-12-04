@@ -128,8 +128,8 @@ enum class SleepKind {
     COLLAPSE,
 }
 
-/** Actions du joueur. Soigner arrive à l'étape 4 bis, la friandise et l'aliment bizarre à l'étape 4. */
-enum class ActionType { FEED_MEAL, WASH, PLAY, BED, PET }
+/** Actions du joueur. Soigner arrive à l'étape 4 bis. */
+enum class ActionType { FEED_MEAL, FEED_TREAT, FEED_ODD, WASH, PLAY, BED, PET }
 
 data class ActionRecord(val type: ActionType, val at: Instant)
 
