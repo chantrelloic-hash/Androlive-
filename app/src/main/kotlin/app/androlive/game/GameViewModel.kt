@@ -1,0 +1,127 @@
+package app.androlive.game
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import app.androlive.GameClock
+import app.androlive.data.CareEventEntity
+import app.androlive.data.GameRepository
+import app.androlive.sim.ActionRefused
+import app.androlive.sim.ActionType
+import app.androlive.sim.Creature
+import app.androlive.sim.Household
+import app.androlive.sim.Role
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.Duration
+import java.time.Instant
+
+data class GameUiState(
+    val loaded: Boolean = false,
+    val creature: Creature? = null,
+    /** Lignes du journal d'absence à afficher ; null = rien à montrer (ou déjà fermé). */
+    val journal: List<String>? = null,
+    /** Réaction ponctuelle à une action (refus…). */
+    val message: String? = null,
+    val now: Instant? = null,
+    val clockOffset: Duration = Duration.ZERO,
+    val debugEvents: List<CareEventEntity> = emptyList(),
+)
+
+class GameViewModel(
+    private val repository: GameRepository,
+    private val clock: GameClock,
+) : ViewModel() {
+    private val _state = MutableStateFlow(GameUiState())
+    val state: StateFlow<GameUiState> = _state.asStateFlow()
+
+    /** Une seule écriture à la fois (le tick de 30 s et les boutons). */
+    private val lock = Mutex()
+
+    /** Retour au premier plan : simule l'absence et prépare le journal. */
+    fun onEnter() = launchLocked { welcome() }
+
+    /** Départ de l'écran : le prochain journal partira d'ici. */
+    fun onLeave() = launchLocked { repository.leave(clock.now()) }
+
+    /** Toutes les 30 s pendant que l'écran est visible, pour animer les jauges. */
+    fun tick() = launchLocked { show(repository.advance(clock.now())) }
+
+    fun feed() = act(ActionType.FEED_MEAL)
+
+    fun wash() = act(ActionType.WASH)
+
+    fun dismissJournal() = _state.update { it.copy(journal = null) }
+
+    fun dismissMessage() = _state.update { it.copy(message = null) }
+
+    // ---- Debug ----
+
+    /** Fait comme si le joueur était parti pendant [by] : le journal raconte ce qui s'est passé. */
+    fun debugAdvance(by: Duration) = launchLocked {
+        repository.leave(clock.now())
+        clock.advance(by)
+        welcome()
+    }
+
+    fun debugCreate() = launchLocked {
+        repository.createDebugCreature(clock.now())
+        show(repository.advance(clock.now()))
+    }
+
+    fun debugReset() = launchLocked {
+        repository.resetAll()
+        clock.reset()
+        _state.value = GameUiState()
+        show(repository.advance(clock.now()))
+    }
+
+    private fun act(action: ActionType) = launchLocked {
+        val (household, events) = repository.act(action, clock.now()) ?: return@launchLocked
+        show(household)
+        val refused = events.filterIsInstance<ActionRefused>().lastOrNull()
+        val name = household.members[Role.PRINCIPAL]?.name.orEmpty()
+        _state.update { it.copy(message = refused?.let { r -> refusalLine(r, name) }) }
+    }
+
+    private suspend fun welcome() {
+        val welcome = repository.welcome(clock.now())
+        show(welcome.household)
+        val creature = welcome.household?.members?.get(Role.PRINCIPAL)
+        if (creature != null && welcome.since != null) {
+            val lines = welcome.journal.mapNotNull { journalLine(it, creature.name) }
+            _state.update { it.copy(journal = lines.ifEmpty { listOf(ambianceLine(creature.name)) }) }
+        }
+    }
+
+    private suspend fun show(household: Household?) {
+        val creature = household?.members?.get(Role.PRINCIPAL)
+        val events = creature?.let { repository.recentEvents(it.id) }.orEmpty()
+        _state.update {
+            it.copy(
+                loaded = true,
+                creature = creature,
+                now = clock.now(),
+                clockOffset = clock.offset,
+                debugEvents = events,
+            )
+        }
+    }
+
+    private fun launchLocked(block: suspend () -> Unit) {
+        viewModelScope.launch { lock.withLock { block() } }
+    }
+
+    companion object {
+        fun factory(repository: GameRepository, clock: GameClock): ViewModelProvider.Factory = viewModelFactory {
+            initializer { GameViewModel(repository, clock) }
+        }
+    }
+}

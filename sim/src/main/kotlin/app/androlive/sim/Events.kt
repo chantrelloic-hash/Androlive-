@@ -18,3 +18,18 @@ data class TierCrossed(
     val from: Tier,
     val to: Tier,
 ) : SimEvent
+
+/** S'endort tout seul : épuisé, ou fatigué pendant sa fenêtre de sommeil. */
+data class FellAsleepAlone(override val at: Instant) : SimEvent
+
+enum class WakeReason { RESTED, ACTION }
+
+/** Se réveille : reposé, ou réveillé par une action du joueur (compte pour Insomniaque). */
+data class WokeUp(override val at: Instant, val reason: WakeReason) : SimEvent
+
+/** Une action du joueur a été appliquée (enregistrée dans care_event). */
+data class ActionApplied(override val at: Instant, val action: ActionType) : SimEvent
+
+enum class RefusalReason { NOT_HATCHED, DEAD, FULL }
+
+data class ActionRefused(override val at: Instant, val action: ActionType, val reason: RefusalReason) : SimEvent

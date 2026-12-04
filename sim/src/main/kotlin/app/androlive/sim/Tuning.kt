@@ -1,6 +1,7 @@
 package app.androlive.sim
 
 import java.time.Duration
+import java.time.LocalTime
 
 /** Multiplicateurs par besoin (1.0 = neutre). */
 data class NeedFactors(
@@ -48,8 +49,39 @@ data class Tuning(
         Phase.ADULT to NeedFactors.NEUTRAL,
         Phase.ELDER to NeedFactors(energy = 1.3),
     ),
-    /** Multiplicateur de baisse pendant le sommeil (l'énergie remonte, étape 2). */
+    /** Multiplicateur de baisse pendant le sommeil (l'énergie, elle, remonte). */
     val asleepFactors: NeedFactors = NeedFactors(hunger = 0.6, clean = 0.5, mood = 0.5, energy = 0.0),
+    /** L'humeur baisse de 5 / h de plus par jauge Vide autre qu'elle-même. */
+    val moodDecayPerEmptyGauge: Double = 5.0,
+    /** Éveillé pendant sa fenêtre de sommeil : l'énergie baisse 1,5 fois plus vite. */
+    val awakeInWindowEnergyFactor: Double = 1.5,
+    val sleepEnergyGainPerHour: Double = 20.0,
+    /** Pendant la fenêtre, une créature éveillée s'endort seule à ce niveau d'énergie. */
+    val windowSleepEnergy: Double = 30.0,
+    /** Écroulé à énergie 0, il dort jusqu'à ce niveau. */
+    val collapseWakeEnergy: Double = 60.0,
+    val napDuration: Duration = Duration.ofHours(1),
+    /** Fenêtres de sommeil en heure locale ; une fenêtre peut passer minuit. */
+    val sleepWindows: Map<Lineage, List<SleepWindow>> = mapOf(
+        Lineage.BULBE to listOf(SleepWindow(9, 0, 17, 0)),
+        Lineage.PLUMO to listOf(SleepWindow(21, 0, 7, 0)),
+        Lineage.MOTTE to listOf(SleepWindow(22, 0, 8, 0), SleepWindow(14, 0, 15, 30)),
+        Lineage.PLOUF to listOf(SleepWindow(3, 0, 9, 0), SleepWindow(14, 0, 16, 0)),
+        Lineage.GADOUE to listOf(SleepWindow(22, 0, 6, 0)),
+        Lineage.PLUMOTTE to listOf(SleepWindow(21, 30, 7, 30)),
+    ),
+    /** Motte n'aime pas être trop propre : au-dessus de ce seuil, humeur −2 / h en plus. */
+    val motteTooCleanAbove: Double = 90.0,
+    val motteTooCleanMoodPerHour: Double = 2.0,
+    /** Actions : fenêtre des rendements décroissants. */
+    val actionMemory: Duration = Duration.ofMinutes(60),
+    val mealHunger: Double = 35.0,
+    val mealClean: Double = -10.0,
+    /** Au-dessus de cette faim, il refuse le repas (« repu ») et boude : humeur −2. */
+    val mealRefusedAbove: Double = 95.0,
+    val mealRefusedMood: Double = -2.0,
+    /** Deuxième lavage dans l'heure : humeur −3. */
+    val secondWashMood: Double = -3.0,
     /** Seuils bas de GOOD, OK et URGENT, dans l'ordre décroissant. */
     val tierThresholds: List<Double> = listOf(60.0, 30.0, 10.0),
     /** Au-delà, la créature est forcément morte (la mort arrive à l'étape 3). */
@@ -66,4 +98,13 @@ data class Tuning(
     companion object {
         val DEFAULT = Tuning()
     }
+}
+
+/** Plage horaire locale [start, end), qui passe minuit si end <= start. */
+data class SleepWindow(val start: LocalTime, val end: LocalTime) {
+    constructor(startH: Int, startM: Int, endH: Int, endM: Int) :
+        this(LocalTime.of(startH, startM), LocalTime.of(endH, endM))
+
+    operator fun contains(time: LocalTime): Boolean =
+        if (start < end) time >= start && time < end else time >= start || time < end
 }

@@ -75,10 +75,29 @@ data class Creature(
     val lastUpdate: Instant,
     val needs: Needs,
     val asleep: Boolean,
+    /** Fin prévue du sommeil ; null si éveillé. */
     val sleepUntil: Instant?,
+    /** Genre de sommeil en cours ; null si éveillé. */
+    val sleepKind: SleepKind?,
     /** Jauge de détresse cachée, 0 à 72 (logique à l'étape 3). */
     val distress: Double,
+    /** Actions des 60 dernières minutes, pour les rendements décroissants. */
+    val recentActions: List<ActionRecord> = emptyList(),
 )
+
+enum class SleepKind {
+    /** Nuit (fenêtre de sommeil de l'espèce) : jusqu'à la fin de la fenêtre, et jusqu'à énergie 100. */
+    NIGHT,
+    /** Sieste hors fenêtre : 1 h au plus. */
+    NAP,
+    /** Écroulé d'épuisement (énergie 0) : jusqu'à énergie 60. */
+    COLLAPSE,
+}
+
+/** Actions du joueur. Jouer et Caresser arrivent à l'étape 3, Soigner à l'étape 4 bis. */
+enum class ActionType { FEED_MEAL, WASH, BED }
+
+data class ActionRecord(val type: ActionType, val at: Instant)
 
 /** Foyer : 1 à 3 créatures vivantes, au plus une par rôle. Au MVP, un seul PRINCIPAL. */
 data class Household(
