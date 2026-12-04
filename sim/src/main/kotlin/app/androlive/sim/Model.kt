@@ -55,10 +55,7 @@ data class Needs(
     }
 }
 
-/**
- * État immuable d'une créature. Les champs des étapes suivantes (forme, maladies,
- * traits, statistiques de phase…) seront ajoutés quand leur logique arrivera.
- */
+/** État immuable d'une créature. Les traits arrivent à l'étape 5. */
 data class Creature(
     val id: Long,
     val householdId: Long,
@@ -70,6 +67,10 @@ data class Creature(
     /** null tant que l'œuf n'est pas choisi. */
     val lineage: Lineage?,
     val phase: Phase,
+    /** Forme actuelle ; null pour un œuf (et pour les hybrides, avant V3). */
+    val form: Form? = null,
+    /** Éclosion prévue (œuf choisi) ; null sinon. */
+    val hatchAt: Instant? = null,
     /** Instant de l'éclosion ; null pour un œuf. */
     val bornAt: Instant?,
     val lastUpdate: Instant,
@@ -79,11 +80,44 @@ data class Creature(
     val sleepUntil: Instant?,
     /** Genre de sommeil en cours ; null si éveillé. */
     val sleepKind: SleepKind?,
-    /** Jauge de détresse cachée, 0 à 72 (logique à l'étape 3). */
+    /** Jauge de détresse cachée, 0 à 72. */
     val distress: Double,
     /** Actions des 60 dernières minutes, pour les rendements décroissants. */
     val recentActions: List<ActionRecord> = emptyList(),
+    /** Depuis quand chaque jauge est Vide. C'est la référence pour « Vide » dans le moteur. */
+    val emptySince: Map<Need, Instant> = emptyMap(),
+    /** Maladies actives, et depuis quand (2 au plus). */
+    val illnesses: Map<Illness, Instant> = emptyMap(),
+    /** Progrès de guérison (repas pour Maigrichon). */
+    val cureProgress: Map<Illness, Int> = emptyMap(),
+    /** Compteurs depuis le début de la phase (pilotent l'évolution). */
+    val phaseStats: CareStats = CareStats(),
+    /** Compteurs du jour simulé en cours (clos à 4 h locale, deviennent un DayClosed). */
+    val dayStats: CareStats = CareStats(),
+    /** Début du jour simulé en cours ; null = pas encore commencé (œuf). */
+    val dayStart: Instant? = null,
+    /** Départ de vieillesse, tiré à l'entrée en ELDER. */
+    val elderDeathAt: Instant? = null,
+    val diedAt: Instant? = null,
+    val deathCause: DeathCause? = null,
 )
+
+/** Statistiques de soin sur une période. */
+data class CareStats(
+    /** Somme de (score instantané × heures). */
+    val careIntegral: Double = 0.0,
+    val hours: Double = 0.0,
+    /** Heures avec au moins 2 jauges Vides. */
+    val neglectHours: Double = 0.0,
+    val actions: Map<ActionType, Int> = emptyMap(),
+) {
+    /** Score de soin moyen sur la période, 0 à 100 ; 100 si la période est vide. */
+    val careScore: Double get() = if (hours > 0) careIntegral / hours else 100.0
+
+    val totalActions: Int get() = actions.values.sum()
+
+    fun count(action: ActionType): CareStats = copy(actions = actions + (action to (actions[action] ?: 0) + 1))
+}
 
 enum class SleepKind {
     /** Nuit (fenêtre de sommeil de l'espèce) : jusqu'à la fin de la fenêtre, et jusqu'à énergie 100. */
@@ -94,10 +128,15 @@ enum class SleepKind {
     COLLAPSE,
 }
 
-/** Actions du joueur. Jouer et Caresser arrivent à l'étape 3, Soigner à l'étape 4 bis. */
-enum class ActionType { FEED_MEAL, WASH, BED }
+/** Actions du joueur. Soigner arrive à l'étape 4 bis, la friandise et l'aliment bizarre à l'étape 4. */
+enum class ActionType { FEED_MEAL, WASH, PLAY, BED, PET }
 
 data class ActionRecord(val type: ActionType, val at: Instant)
+
+/** Maladies cosmétiques du MVP (Rhume et Coup de chaleur arrivent avec la météo, étape 4 bis). */
+enum class Illness { MOISI, MAIGRICHON }
+
+enum class DeathCause { NEGLECT, OLD_AGE }
 
 /** Foyer : 1 à 3 créatures vivantes, au plus une par rôle. Au MVP, un seul PRINCIPAL. */
 data class Household(

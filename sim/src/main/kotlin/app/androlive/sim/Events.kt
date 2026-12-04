@@ -30,6 +30,33 @@ data class WokeUp(override val at: Instant, val reason: WakeReason) : SimEvent
 /** Une action du joueur a été appliquée (enregistrée dans care_event). */
 data class ActionApplied(override val at: Instant, val action: ActionType) : SimEvent
 
-enum class RefusalReason { NOT_HATCHED, DEAD, FULL }
+enum class RefusalReason { NOT_HATCHED, DEAD, FULL, TOO_TIRED }
 
 data class ActionRefused(override val at: Instant, val action: ActionType, val reason: RefusalReason) : SimEvent
+
+// ---- Vie ----
+
+data class Hatched(override val at: Instant, val lineage: Lineage) : SimEvent
+
+data class Evolved(override val at: Instant, val from: Form?, val to: Form?, val phase: Phase) : SimEvent
+
+data class BecameElder(override val at: Instant) : SimEvent
+
+data class Died(override val at: Instant, val cause: DeathCause) : SimEvent
+
+// ---- Santé et détresse ----
+
+data class IllnessStarted(override val at: Instant, val illness: Illness) : SimEvent
+
+data class IllnessCured(override val at: Instant, val illness: Illness) : SimEvent
+
+/** Détresse 24 : la créature pâlit. */
+data class DistressFading(override val at: Instant) : SimEvent
+
+/** Détresse 48 : le testament ; déclenche la notification. */
+data class DistressWill(override val at: Instant) : SimEvent
+
+// ---- Bilan ----
+
+/** Clôture d'un jour simulé à 4 h locale : devient une ligne de daily_summary. */
+data class DayClosed(override val at: Instant, val day: java.time.LocalDate, val stats: CareStats) : SimEvent

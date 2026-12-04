@@ -6,7 +6,7 @@ import java.time.ZoneId
 
 /**
  * Applique une action du joueur à l'instant [at] : simule d'abord jusqu'à [at],
- * puis applique l'effet. Toute action réveille la créature (sauf Caresser, étape 3).
+ * puis applique l'effet. Toute action réveille la créature, sauf Caresser.
  */
 fun applyAction(
     state: Creature,
@@ -27,7 +27,14 @@ fun applyAction(
     }
 
     val recent = c.recentActions.filter { Duration.between(it.at, now) < tuning.actionMemory }
+    fun countRecent(type: ActionType) = recent.count { it.type == type }
     val windows = tuning.sleepWindows[c.lineage].orEmpty()
+
+    fun refuse(reason: RefusalReason, mood: Double = 0.0): SimResult {
+        c = c.withNeed(Need.MOOD, c.needs.mood + mood)
+        events += ActionRefused(now, action, reason)
+        return SimResult(c, events)
+    }
 
     if (action == ActionType.BED) {
         if (c.asleep) return SimResult(c, events) // déjà endormi : ignoré
@@ -36,38 +43,50 @@ fun applyAction(
         } else {
             c.copy(asleep = true, sleepKind = SleepKind.NAP, sleepUntil = now.plus(tuning.napDuration))
         }
-        return done(c, action, now, recent, events)
+        return done(c, action, now, recent, events, tuning)
     }
 
-    if (c.asleep) {
+    if (action != ActionType.PET && c.asleep) {
         events += WokeUp(now, WakeReason.ACTION)
         c = c.awake()
     }
 
-    val needs = c.needs
     when (action) {
         ActionType.FEED_MEAL -> {
-            if (needs.hunger > tuning.mealRefusedAbove) {
-                c = c.copy(needs = needs.with(Need.MOOD, (needs.mood + tuning.mealRefusedMood).clamp()))
-                events += ActionRefused(now, action, RefusalReason.FULL)
-                return SimResult(c, events)
+            if (c.needs.hunger > tuning.mealRefusedAbove) return refuse(RefusalReason.FULL, tuning.mealRefusedMood)
+            c = c.withNeed(Need.HUNGER, c.needs.hunger + tuning.mealHunger)
+                .withNeed(Need.CLEAN, c.needs.clean + tuning.mealClean)
+            if (Illness.MAIGRICHON in c.illnesses) {
+                val meals = (c.cureProgress[Illness.MAIGRICHON] ?: 0) + 1
+                c = if (meals >= tuning.maigrichonCureMeals) {
+                    events += IllnessCured(now, Illness.MAIGRICHON)
+                    c.copy(illnesses = c.illnesses - Illness.MAIGRICHON, cureProgress = c.cureProgress - Illness.MAIGRICHON)
+                } else {
+                    c.copy(cureProgress = c.cureProgress + (Illness.MAIGRICHON to meals))
+                }
             }
-            c = c.copy(
-                needs = needs
-                    .with(Need.HUNGER, (needs.hunger + tuning.mealHunger).clamp())
-                    .with(Need.CLEAN, (needs.clean + tuning.mealClean).clamp()),
-            )
         }
         ActionType.WASH -> {
-            var next = needs.with(Need.CLEAN, 100.0)
-            if (recent.any { it.type == ActionType.WASH }) {
-                next = next.with(Need.MOOD, (next.mood + tuning.secondWashMood).clamp())
+            val second = countRecent(ActionType.WASH) > 0
+            c = c.withNeed(Need.CLEAN, 100.0)
+            if (second) c = c.withNeed(Need.MOOD, c.needs.mood + tuning.secondWashMood)
+            if (Illness.MOISI in c.illnesses) {
+                events += IllnessCured(now, Illness.MOISI)
+                c = c.copy(illnesses = c.illnesses - Illness.MOISI)
             }
-            c = c.copy(needs = next)
+        }
+        ActionType.PLAY -> {
+            if (c.needs.energy < tuning.playRefusedBelowEnergy) return refuse(RefusalReason.TOO_TIRED)
+            val full = if (c.lineage == Lineage.PLUMO) tuning.playMoodPlumo else tuning.playMood
+            val gain = if (countRecent(ActionType.PLAY) < tuning.playFullEffectPerHour) full else tuning.playReducedMood
+            c = c.withNeed(Need.MOOD, c.needs.mood + gain).withNeed(Need.ENERGY, c.needs.energy + tuning.playEnergy)
+        }
+        ActionType.PET -> {
+            if (countRecent(ActionType.PET) < tuning.petMaxPerHour) c = c.withNeed(Need.MOOD, c.needs.mood + tuning.petMood)
         }
         ActionType.BED -> error("traité plus haut")
     }
-    return done(c, action, now, recent, events)
+    return done(c, action, now, recent, events, tuning)
 }
 
 private fun done(
@@ -76,9 +95,15 @@ private fun done(
     at: Instant,
     recent: List<ActionRecord>,
     events: MutableList<SimEvent>,
+    tuning: Tuning,
 ): SimResult {
     events += ActionApplied(at, action)
-    return SimResult(c.copy(recentActions = recent + ActionRecord(action, at)), events)
+    val counted = c.copy(
+        recentActions = recent + ActionRecord(action, at),
+        phaseStats = c.phaseStats.count(action),
+        dayStats = c.dayStats.count(action),
+    )
+    return SimResult(normalize(counted, at, tuning), events)
 }
 
-private fun Double.clamp(): Double = coerceIn(0.0, 100.0)
+private fun Creature.withNeed(need: Need, value: Double): Creature = copy(needs = needs.with(need, value.coerceIn(0.0, 100.0)))

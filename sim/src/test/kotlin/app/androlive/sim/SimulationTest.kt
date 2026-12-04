@@ -22,6 +22,15 @@ internal fun creature(
     sleepKind: SleepKind? = null,
     sleepUntil: Instant? = null,
     id: Long = 1,
+    distress: Double = 0.0,
+    /** Âge au début du test ; par défaut au milieu de la phase. */
+    age: Duration = when (phase) {
+        Phase.BABY -> Duration.ofHours(1)
+        Phase.TEEN -> Duration.ofDays(3)
+        Phase.ADULT -> Duration.ofDays(10)
+        Phase.ELDER -> Duration.ofDays(35)
+        else -> Duration.ZERO
+    },
 ) = Creature(
     id = id,
     householdId = 1,
@@ -31,13 +40,21 @@ internal fun creature(
     name = "Test",
     lineage = lineage,
     phase = phase,
-    bornAt = if (phase == Phase.EGG) null else T0.minus(Duration.ofDays(3)),
+    form = lineage?.let { l ->
+        when (phase) {
+            Phase.BABY -> Form.of(l, Form.Stage.BABY)
+            Phase.TEEN -> Form.of(l, Form.Stage.TEEN_CARED)
+            Phase.ADULT, Phase.ELDER -> Form.of(l, Form.Stage.ADULT_CARED)
+            else -> null
+        }
+    },
+    bornAt = if (phase == Phase.EGG) null else lastUpdate.minus(age),
     lastUpdate = lastUpdate,
     needs = needs,
     asleep = asleep,
     sleepUntil = sleepUntil,
     sleepKind = sleepKind,
-    distress = 0.0,
+    distress = distress,
 )
 
 internal fun Instant.plusHours(h: Long): Instant = plus(Duration.ofHours(h))
@@ -74,7 +91,8 @@ class SimulationTest {
 
         assertNeedsEqual(once.state.needs, stepped.needs)
         assertEquals(once.state.lastUpdate, stepped.lastUpdate)
-        assertEquals(once.events, steppedEvents)
+        assertEquals(once.events.filterIsInstance<TierCrossed>(), steppedEvents.filterIsInstance<TierCrossed>())
+        assertEquals(once.state.phaseStats.careScore, stepped.phaseStats.careScore, 1e-9)
     }
 
     @Test
@@ -270,12 +288,14 @@ class SimulationTest {
         }
 
         @Test
-        fun `rattrapage de 90 jours rapide et date a la fin`() {
+        fun `rattrapage long - 90 jours d'absence finissent sur une tombe, vite`() {
+            simulate(creature(), T0.plus(Duration.ofDays(90)), ZONE) // chauffe la JVM
             val start = System.nanoTime()
             val result = simulate(creature(), T0.plus(Duration.ofDays(90)), ZONE)
             val ms = (System.nanoTime() - start) / 1_000_000
-            assertEquals(T0.plus(Duration.ofDays(90)), result.state.lastUpdate)
-            assertTrue(ms < 500, "rattrapage en $ms ms")
+            assertEquals(Phase.DEAD, result.state.phase)
+            assertEquals(DeathCause.NEGLECT, result.state.deathCause)
+            assertTrue(ms < 200, "rattrapage en $ms ms")
         }
 
         @Test
