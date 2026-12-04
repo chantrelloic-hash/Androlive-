@@ -3,6 +3,8 @@ package app.androlive.data
 import androidx.room.withTransaction
 import app.androlive.sim.ActionType
 import app.androlive.sim.Creature
+import app.androlive.sim.DayClosed
+import app.androlive.sim.Form
 import app.androlive.sim.Household
 import app.androlive.sim.Lineage
 import app.androlive.sim.Needs
@@ -15,6 +17,7 @@ import app.androlive.sim.applyAction
 import app.androlive.sim.simulateHousehold
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 /** Ce que le joueur voit en revenant : les lignes du journal d'absence et depuis quand. */
@@ -33,6 +36,7 @@ class GameRepository(
     private val households = db.householdDao()
     private val creatures = db.creatureDao()
     private val careEvents = db.careEventDao()
+    private val summaries = db.dailySummaryDao()
 
     /**
      * Fait avancer le foyer actif jusqu'à [now] et sauvegarde le résultat.
@@ -55,6 +59,12 @@ class GameRepository(
         val entity = households.current()
         val since = entity?.lastSeenAt?.let(Instant::ofEpochMilli)
         val principal = household?.members?.get(Role.PRINCIPAL)
+        if (principal != null && principal.phase != Phase.DEAD) {
+            val day = simulatedDay(now).toString()
+            val absenceH = since?.let { Duration.between(it, now).toMinutes() / 60.0 } ?: 0.0
+            summaries.insertIfAbsent(DailySummaryEntity(creatureId = principal.id, day = day))
+            summaries.addVisit(principal.id, day, now.toEpochMilli(), absenceH)
+        }
         val journal = if (since == null || principal == null) {
             emptyList()
         } else {
@@ -100,6 +110,7 @@ class GameRepository(
                     name = lineage.name.lowercase().replaceFirstChar { it.uppercase() },
                     lineage = lineage,
                     phase = Phase.BABY,
+                    form = Form.of(lineage, Form.Stage.BABY),
                     bornAt = now,
                     lastUpdate = now,
                     needs = Needs.FULL,
@@ -107,6 +118,7 @@ class GameRepository(
                     sleepUntil = null,
                     sleepKind = null,
                     distress = 0.0,
+                    dayStart = now,
                 ).toEntity(),
             )
         }
@@ -120,15 +132,34 @@ class GameRepository(
     suspend fun recentEvents(creatureId: Long, limit: Int = 20): List<CareEventEntity> =
         careEvents.recent(creatureId, limit)
 
+    /** Bilans journaliers récents (écran de debug). */
+    suspend fun recentSummaries(creatureId: Long, limit: Int = 7): List<DailySummaryEntity> =
+        summaries.recent(creatureId, limit)
+
+    /** Les vivants du foyer ; s'il n'y en a plus, la dernière créature (pour l'écran de fin). */
     private suspend fun load(householdId: Long): Household {
         val living = creatures.living(householdId).map { it.toSim() }
-        return Household(id = householdId, members = living.associateBy { it.role })
+        val members = living.ifEmpty { listOfNotNull(creatures.latest(householdId)?.toSim()) }
+        return Household(id = householdId, members = members.associateBy { it.role })
     }
 
     private suspend fun save(household: Household, events: Map<Long, List<SimEvent>>) {
         creatures.update(household.members.values.map { it.toEntity() })
-        careEvents.insertAll(events.flatMap { (creatureId, list) -> list.map { it.toEntity(creatureId) } })
+        for ((creatureId, list) in events) {
+            careEvents.insertAll(list.filter { it !is DayClosed }.map { it.toEntity(creatureId) })
+            for (closed in list.filterIsInstance<DayClosed>()) {
+                val day = closed.day.toString()
+                summaries.insertIfAbsent(DailySummaryEntity(creatureId = creatureId, day = day))
+                summaries.setCare(
+                    creatureId, day, closed.stats.careScore, closed.stats.neglectHours, closed.stats.actions.encodeCounts(),
+                )
+            }
+        }
     }
+
+    /** Le jour simulé en cours : il commence à 4 h locale. */
+    private fun simulatedDay(now: Instant): LocalDate =
+        now.atZone(zone()).minusHours(tuning.dayCloseHour.toLong()).toLocalDate()
 
     private companion object {
         val EVENT_RETENTION: Duration = Duration.ofDays(30)

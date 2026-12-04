@@ -6,14 +6,15 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [HouseholdEntity::class, CreatureEntity::class, CareEventEntity::class],
-    version = 2,
+    entities = [HouseholdEntity::class, CreatureEntity::class, CareEventEntity::class, DailySummaryEntity::class],
+    version = 3,
     exportSchema = true,
 )
 abstract class AndroliveDatabase : RoomDatabase() {
     abstract fun householdDao(): HouseholdDao
     abstract fun creatureDao(): CreatureDao
     abstract fun careEventDao(): CareEventDao
+    abstract fun dailySummaryDao(): DailySummaryDao
 
     companion object {
         fun create(context: Context): AndroliveDatabase =

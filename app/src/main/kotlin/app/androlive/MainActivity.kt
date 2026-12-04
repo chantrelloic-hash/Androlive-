@@ -16,7 +16,7 @@ class MainActivity : ComponentActivity() {
         val app = application as AndroliveApp
         setContent {
             MaterialTheme {
-                val vm: GameViewModel = viewModel(factory = GameViewModel.factory(app.repository, app.clock))
+                val vm: GameViewModel = viewModel(factory = GameViewModel.factory(app))
                 GameScreen(vm)
             }
         }

@@ -5,17 +5,23 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import app.androlive.GameClock
+import app.androlive.AndroliveApp
 import app.androlive.data.CareEventEntity
-import app.androlive.data.GameRepository
+import app.androlive.data.DailySummaryEntity
+import app.androlive.reminders.ReminderPrefs
+import app.androlive.reminders.ReminderScheduler
 import app.androlive.sim.ActionRefused
 import app.androlive.sim.ActionType
 import app.androlive.sim.Creature
 import app.androlive.sim.Household
+import app.androlive.sim.Lineage
+import app.androlive.sim.Phase
 import app.androlive.sim.Role
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -33,14 +39,18 @@ data class GameUiState(
     val now: Instant? = null,
     val clockOffset: Duration = Duration.ZERO,
     val debugEvents: List<CareEventEntity> = emptyList(),
+    val debugSummaries: List<DailySummaryEntity> = emptyList(),
 )
 
-class GameViewModel(
-    private val repository: GameRepository,
-    private val clock: GameClock,
-) : ViewModel() {
+class GameViewModel(private val app: AndroliveApp) : ViewModel() {
+    private val repository = app.repository
+    private val clock = app.clock
+
     private val _state = MutableStateFlow(GameUiState())
     val state: StateFlow<GameUiState> = _state.asStateFlow()
+
+    val reminderPrefs: StateFlow<ReminderPrefs> =
+        app.reminderSettings.prefs.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReminderPrefs())
 
     /** Une seule écriture à la fois (le tick de 30 s et les boutons). */
     private val lock = Mutex()
@@ -49,7 +59,10 @@ class GameViewModel(
     fun onEnter() = launchLocked { welcome() }
 
     /** Départ de l'écran : le prochain journal partira d'ici. */
-    fun onLeave() = launchLocked { repository.leave(clock.now()) }
+    fun onLeave() = launchLocked {
+        repository.leave(clock.now())
+        ReminderScheduler.reschedule(app)
+    }
 
     /** Toutes les 30 s pendant que l'écran est visible, pour animer les jauges. */
     fun tick() = launchLocked { show(repository.advance(clock.now())) }
@@ -57,6 +70,20 @@ class GameViewModel(
     fun feed() = act(ActionType.FEED_MEAL)
 
     fun wash() = act(ActionType.WASH)
+
+    fun play() = act(ActionType.PLAY)
+
+    fun bed() = act(ActionType.BED)
+
+    fun pet() = act(ActionType.PET)
+
+    fun setNeedReminders(enabled: Boolean) {
+        viewModelScope.launch { app.reminderSettings.setNeeds(enabled) }
+    }
+
+    fun setDistressReminders(enabled: Boolean) {
+        viewModelScope.launch { app.reminderSettings.setDistress(enabled) }
+    }
 
     fun dismissJournal() = _state.update { it.copy(journal = null) }
 
@@ -71,8 +98,8 @@ class GameViewModel(
         welcome()
     }
 
-    fun debugCreate() = launchLocked {
-        repository.createDebugCreature(clock.now())
+    fun debugCreate(lineage: Lineage = Lineage.PLUMO) = launchLocked {
+        repository.createDebugCreature(clock.now(), lineage)
         show(repository.advance(clock.now()))
     }
 
@@ -96,7 +123,12 @@ class GameViewModel(
         show(welcome.household)
         val creature = welcome.household?.members?.get(Role.PRINCIPAL)
         if (creature != null && welcome.since != null) {
-            val lines = welcome.journal.mapNotNull { journalLine(it, creature.name) }
+            val laconic = creature.distress >= 24.0 && creature.phase != Phase.DEAD
+            val lines = if (laconic) {
+                listOf(laconicLine())
+            } else {
+                welcome.journal.mapNotNull { journalLine(it, creature.name) }
+            }
             _state.update { it.copy(journal = lines.ifEmpty { listOf(ambianceLine(creature.name)) }) }
         }
     }
@@ -104,6 +136,7 @@ class GameViewModel(
     private suspend fun show(household: Household?) {
         val creature = household?.members?.get(Role.PRINCIPAL)
         val events = creature?.let { repository.recentEvents(it.id) }.orEmpty()
+        val summaries = creature?.let { repository.recentSummaries(it.id) }.orEmpty()
         _state.update {
             it.copy(
                 loaded = true,
@@ -111,6 +144,7 @@ class GameViewModel(
                 now = clock.now(),
                 clockOffset = clock.offset,
                 debugEvents = events,
+                debugSummaries = summaries,
             )
         }
     }
@@ -120,8 +154,8 @@ class GameViewModel(
     }
 
     companion object {
-        fun factory(repository: GameRepository, clock: GameClock): ViewModelProvider.Factory = viewModelFactory {
-            initializer { GameViewModel(repository, clock) }
+        fun factory(app: AndroliveApp): ViewModelProvider.Factory = viewModelFactory {
+            initializer { GameViewModel(app) }
         }
     }
 }
