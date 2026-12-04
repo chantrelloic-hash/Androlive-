@@ -30,7 +30,7 @@ data class WokeUp(override val at: Instant, val reason: WakeReason) : SimEvent
 /** Une action du joueur a été appliquée (enregistrée dans care_event). */
 data class ActionApplied(override val at: Instant, val action: ActionType) : SimEvent
 
-enum class RefusalReason { NOT_HATCHED, DEAD, FULL, TOO_TIRED }
+enum class RefusalReason { NOT_HATCHED, DEAD, FULL, TOO_TIRED, NOT_SICK, TOO_SOON }
 
 data class ActionRefused(override val at: Instant, val action: ActionType, val reason: RefusalReason) : SimEvent
 
@@ -55,6 +55,11 @@ data class DistressFading(override val at: Instant) : SimEvent
 
 /** Détresse 48 : le testament ; déclenche la notification. */
 data class DistressWill(override val at: Instant) : SimEvent
+
+// ---- Météo ----
+
+/** Phénomène absurde au début d'un bloc de 6 h : une ligne de journal, aucun effet. */
+data class WeatherOddity(override val at: Instant, val oddity: Oddity) : SimEvent
 
 // ---- Bilan ----
 

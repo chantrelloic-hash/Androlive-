@@ -10,7 +10,11 @@ import app.androlive.sim.DayClosed
 import app.androlive.sim.Evolved
 import app.androlive.sim.Form
 import app.androlive.sim.Hatched
+import app.androlive.sim.Hemisphere
 import app.androlive.sim.Household
+import app.androlive.sim.Climate
+import app.androlive.sim.Weather
+import app.androlive.sim.weatherAt
 import app.androlive.sim.Lineage
 import app.androlive.sim.Needs
 import app.androlive.sim.Phase
@@ -35,6 +39,8 @@ class GameRepository(
     private val db: AndroliveDatabase,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
     private val tuning: Tuning = Tuning.DEFAULT,
+    /** Hémisphère choisi dans les réglages : il décide des saisons. */
+    private val hemisphere: () -> Hemisphere = { Hemisphere.NORTH },
 ) {
     private val households = db.householdDao()
     private val creatures = db.creatureDao()
@@ -48,7 +54,7 @@ class GameRepository(
      */
     suspend fun advance(now: Instant): Household? = db.withTransaction {
         val household = households.current() ?: return@withTransaction null
-        val result = simulateHousehold(load(household.id), now, zone(), tuning)
+        val result = simulateHousehold(load(household.id), now, zone(), tuning, hemisphere())
         save(result.household, result.events)
         careEvents.purgeBefore(now.minus(EVENT_RETENTION).toEpochMilli())
         result.household
@@ -92,7 +98,7 @@ class GameRepository(
         val household = households.current() ?: return@withTransaction null
         val state = load(household.id)
         val target = state.members[Role.PRINCIPAL] ?: return@withTransaction null
-        val result = applyAction(target, action, now, zone(), tuning)
+        val result = applyAction(target, action, now, zone(), tuning, climateOf(state))
         val updated = state.copy(members = state.members + (target.role to result.state))
         save(updated, mapOf(target.id to result.events))
         updated to result.events
@@ -100,7 +106,9 @@ class GameRepository(
 
     /** Premier lancement (et, plus tard, après une tombe) : un foyer avec un œuf à choisir. */
     private suspend fun createEgg(now: Instant) {
-        val householdId = households.insert(HouseholdEntity(createdAt = now.toEpochMilli(), lastSeenAt = null))
+        val householdId = households.insert(
+            HouseholdEntity(createdAt = now.toEpochMilli(), lastSeenAt = null, weatherSeed = newWeatherSeed()),
+        )
         creatures.insert(
             Creature(
                 id = 0,
@@ -142,7 +150,9 @@ class GameRepository(
      */
     suspend fun createDebugCreature(now: Instant, lineage: Lineage = Lineage.PLUMO): Long =
         db.withTransaction {
-            val householdId = households.insert(HouseholdEntity(createdAt = now.toEpochMilli()))
+            val householdId = households.insert(
+                HouseholdEntity(createdAt = now.toEpochMilli(), weatherSeed = newWeatherSeed()),
+            )
             creatures.insert(
                 Creature(
                     id = 0,
@@ -183,12 +193,21 @@ class GameRepository(
     suspend fun recentSummaries(creatureId: Long, limit: Int = 7): List<DailySummaryEntity> =
         summaries.recent(creatureId, limit)
 
+    /** Climat du foyer (graine + hémisphère), pour la météo et les rappels. */
+    fun climateOf(household: Household): Climate = Climate(household.weatherSeed, hemisphere())
+
+    /** Météo du foyer à l'instant [now] (fenêtre météo de l'écran). */
+    fun weather(household: Household, now: Instant): Weather = weatherAt(climateOf(household), now, zone(), tuning)
+
     /** Les vivants du foyer ; s'il n'y en a plus, la dernière créature (pour l'écran de fin). */
     private suspend fun load(householdId: Long): Household {
         val living = creatures.living(householdId).map { it.toSim() }
         val members = living.ifEmpty { listOfNotNull(creatures.latest(householdId)?.toSim()) }
-        return Household(id = householdId, members = members.associateBy { it.role })
+        val seed = households.current()?.takeIf { it.id == householdId }?.weatherSeed ?: 0L
+        return Household(id = householdId, members = members.associateBy { it.role }, weatherSeed = seed)
     }
+
+    private fun newWeatherSeed(): Long = java.security.SecureRandom().nextLong()
 
     private suspend fun save(household: Household, events: Map<Long, List<SimEvent>>) {
         creatures.update(household.members.values.map { it.toEntity() })

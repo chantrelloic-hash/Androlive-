@@ -52,7 +52,7 @@ object ReminderScheduler {
         }
         val zone = ZoneId.systemDefault()
         val settings = app.reminderSettings
-        val next = ReminderPlanner.next(upcomingReminders(creature, zone), settings.current(), zone, settings::sentOn)
+        val next = ReminderPlanner.next(upcomingReminders(creature, zone, climate = household?.let(app.repository::climateOf)), settings.current(), zone, settings::sentOn)
         if (next == null) {
             work.cancelUniqueWork(WORK_NAME)
             return

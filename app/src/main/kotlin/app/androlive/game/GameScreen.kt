@@ -55,6 +55,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import app.androlive.sim.ActionType
 import app.androlive.sim.Creature
+import app.androlive.sim.Hemisphere
+import app.androlive.sim.Illness
+import app.androlive.sim.Weather
 import app.androlive.sim.Lineage
 import app.androlive.sim.Need
 import app.androlive.sim.Phase
@@ -106,12 +109,13 @@ fun GameScreen(vm: GameViewModel) {
         } else if (creature != null) {
             NotificationPermission()
             if (creature.name.isBlank()) NameDialog(onName = vm::name)
+            state.weather?.let { WeatherCard(it) }
             Text(creature.name, style = MaterialTheme.typography.headlineSmall)
             Text(
                 "${creature.form?.displayName ?: creature.lineage?.name.orEmpty()} · ${ageDays(creature)} j",
                 style = MaterialTheme.typography.bodyMedium,
             )
-            CreaturePlaceholder(creature, onPet = { vm.dismissMessage(); vm.pet() })
+            CreaturePlaceholder(creature, state.weather, onPet = { vm.dismissMessage(); vm.pet() })
             if (creature.illnesses.isNotEmpty()) {
                 Text(
                     creature.illnesses.keys.joinToString(" · ") { illnessLabel(it) },
@@ -147,11 +151,14 @@ fun GameScreen(vm: GameViewModel) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { vm.dismissMessage(); vm.play() }) { Text("Jouer") }
                 Button(onClick = { vm.dismissMessage(); vm.bed() }, enabled = !creature.asleep) { Text("Coucher") }
+                // Toujours proposé : soigner sans raison est une réaction, pas une erreur.
+                OutlinedButton(onClick = { vm.dismissMessage(); vm.heal() }) { Text("Soigner") }
             }
             Text("Touche-le pour le caresser.", style = MaterialTheme.typography.bodySmall)
         }
 
         if (state.loaded) ReminderSettingsPanel(vm)
+        if (state.loaded) ClimatePanel(vm)
         if (state.loaded) DebugPanel(state, vm)
     }
 }
@@ -168,11 +175,42 @@ private fun JournalCard(lines: List<String>, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun CreaturePlaceholder(c: Creature, onPet: () -> Unit) {
+private fun CreaturePlaceholder(c: Creature, weather: Weather?, onPet: () -> Unit) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         CreatureArt(c, Modifier.size(200.dp).clickable(onClick = onPet))
         if (c.asleep) {
             Text("Zzz", fontSize = 28.sp, modifier = Modifier.align(Alignment.TopEnd).padding(end = 48.dp))
+        }
+        // Accessoires selon la météo : écharpe au froid, parapluie sous la pluie, éventail en canicule.
+        val accessories = buildList {
+            if (weather != null && weather.tempC < Tuning.DEFAULT.coldBelowC) add("🧣")
+            if (weather != null && weather.isWet) add("☂️")
+            if (weather != null && weather.tempC > Tuning.DEFAULT.heatAboveC) add("🪭")
+            if (Illness.RHUME in c.illnesses) add("🤧")
+            if (Illness.COUP_DE_CHALEUR in c.illnesses) add("🥵")
+        }
+        if (accessories.isNotEmpty()) {
+            Text(
+                accessories.joinToString(" "),
+                fontSize = 28.sp,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 40.dp),
+            )
+        }
+    }
+}
+
+/** Fenêtre météo : temps, température, saison, et le phénomène absurde du moment. */
+@Composable
+private fun WeatherCard(w: Weather) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Text(
+                "${skyLabel(w.sky)} · ${"%.0f".format(Locale.FRANCE, w.tempC)} °C · ${seasonLabel(w.season)}",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            w.oddity?.let {
+                Text(oddityLabel(it), style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic)
+            }
         }
     }
 }
@@ -267,6 +305,8 @@ private fun DebugPanel(state: GameUiState, vm: GameViewModel) {
         Mono("détresse %.2f  vides %s  maladies %s".format(
             Locale.ROOT, c.distress, c.emptySince.keys, c.illnesses.keys,
         ))
+        Mono("guérison seule ${c.selfCureAt.mapValues { it.value.format() }}  au frais depuis ${c.coolSince?.format() ?: "-"}")
+        state.weather?.let { w -> Mono("météo %s %.1f °C %s %s".format(Locale.ROOT, w.sky, w.tempC, w.season, w.oddity ?: "")) }
         Need.entries.forEach { need -> Mono("%-7s %8.3f".format(Locale.ROOT, need.name, c.needs[need])) }
         Mono("endormi ${c.asleep} (${c.sleepKind ?: "-"}) jusqu'à ${c.sleepUntil?.format() ?: "-"}")
         Mono("lastUpdate ${c.lastUpdate.format()}")
@@ -311,6 +351,22 @@ private fun ReminderSettingsPanel(vm: GameViewModel) {
         Switch(checked = prefs.distress, onCheckedChange = vm::setDistressReminders)
     }
     Text("3 par jour au plus, jamais entre 22 h et 8 h.", style = MaterialTheme.typography.bodySmall)
+}
+
+/** Les saisons suivent l'hémisphère du joueur (météo simulée, pas la vraie). */
+@Composable
+private fun ClimatePanel(vm: GameViewModel) {
+    val hemisphere by vm.hemisphere.collectAsStateWithLifecycle()
+    HorizontalDivider()
+    Text("Météo", style = MaterialTheme.typography.titleSmall)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Hémisphère : ${hemisphereLabel(hemisphere)}", modifier = Modifier.weight(1f))
+        Switch(
+            checked = hemisphere == Hemisphere.SOUTH,
+            onCheckedChange = { vm.setHemisphere(if (it) Hemisphere.SOUTH else Hemisphere.NORTH) },
+        )
+    }
+    Text("Au sud, l'été tombe en janvier.", style = MaterialTheme.typography.bodySmall)
 }
 
 /** Android 13 et plus : la permission est demandée une fois qu'il y a une créature éclose. */

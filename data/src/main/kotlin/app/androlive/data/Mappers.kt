@@ -29,7 +29,9 @@ import app.androlive.sim.SimEvent
 import app.androlive.sim.SleepKind
 import app.androlive.sim.Tier
 import app.androlive.sim.TierCrossed
+import app.androlive.sim.Oddity
 import app.androlive.sim.WakeReason
+import app.androlive.sim.WeatherOddity
 import app.androlive.sim.WokeUp
 import java.time.Instant
 
@@ -58,6 +60,8 @@ internal fun CreatureEntity.toSim(): Creature = Creature(
     emptySince = emptySince.decodeInstants<Need>(),
     illnesses = illnesses.decodeInstants<Illness>(),
     cureProgress = cureProgress.decodeCounts<Illness>(),
+    selfCureAt = selfCureAt.decodeInstants<Illness>(),
+    coolSince = coolSince?.let(Instant::ofEpochMilli),
     phaseStats = phaseStats.toSim(),
     dayStats = dayStats.toSim(),
     dayStart = dayStart?.let(Instant::ofEpochMilli),
@@ -92,6 +96,8 @@ internal fun Creature.toEntity(): CreatureEntity = CreatureEntity(
     emptySince = emptySince.encodeInstants(),
     illnesses = illnesses.encodeInstants(),
     cureProgress = cureProgress.encodeCounts(),
+    selfCureAt = selfCureAt.encodeInstants(),
+    coolSince = coolSince?.toEpochMilli(),
     phaseStats = phaseStats.toColumns(),
     dayStats = dayStats.toColumns(),
     dayStart = dayStart?.toEpochMilli(),
@@ -124,6 +130,7 @@ internal fun SimEvent.toEntity(creatureId: Long): CareEventEntity {
         is IllnessCured -> "ILLNESS_CURED" to mapOf("illness" to illness.name)
         is DistressFading -> "DISTRESS_24" to emptyMap()
         is DistressWill -> "DISTRESS_48" to emptyMap()
+        is WeatherOddity -> "WEATHER_ODDITY" to mapOf("oddity" to oddity.name)
         // Le bilan du jour va dans daily_summary, pas dans le journal brut.
         is DayClosed -> "DAY_CLOSED" to mapOf("day" to day.toString())
     }
@@ -162,6 +169,7 @@ internal fun CareEventEntity.toSimEvent(): SimEvent? {
             "ILLNESS_CURED" -> IllnessCured(at, Illness.valueOf(p.getValue("illness")))
             "DISTRESS_24" -> DistressFading(at)
             "DISTRESS_48" -> DistressWill(at)
+            "WEATHER_ODDITY" -> WeatherOddity(at, Oddity.valueOf(p.getValue("oddity")))
             else -> null
         }
     }.getOrNull()

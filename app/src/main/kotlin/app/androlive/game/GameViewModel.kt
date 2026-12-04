@@ -13,7 +13,9 @@ import app.androlive.reminders.ReminderScheduler
 import app.androlive.sim.ActionRefused
 import app.androlive.sim.ActionType
 import app.androlive.sim.Creature
+import app.androlive.sim.Hemisphere
 import app.androlive.sim.Household
+import app.androlive.sim.Weather
 import app.androlive.sim.Lineage
 import app.androlive.sim.Phase
 import app.androlive.sim.Role
@@ -37,6 +39,8 @@ data class GameUiState(
     /** Réaction ponctuelle à une action (refus…). */
     val message: String? = null,
     val now: Instant? = null,
+    /** Météo simulée du foyer, maintenant. */
+    val weather: Weather? = null,
     val clockOffset: Duration = Duration.ZERO,
     val debugEvents: List<CareEventEntity> = emptyList(),
     val debugSummaries: List<DailySummaryEntity> = emptyList(),
@@ -51,6 +55,9 @@ class GameViewModel(private val app: AndroliveApp) : ViewModel() {
 
     val reminderPrefs: StateFlow<ReminderPrefs> =
         app.reminderSettings.prefs.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReminderPrefs())
+
+    val hemisphere: StateFlow<Hemisphere> =
+        app.climateSettings.hemisphere.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Hemisphere.NORTH)
 
     /** Une seule écriture à la fois (le tick de 30 s et les boutons). */
     private val lock = Mutex()
@@ -85,6 +92,15 @@ class GameViewModel(private val app: AndroliveApp) : ViewModel() {
     fun bed() = act(ActionType.BED)
 
     fun pet() = act(ActionType.PET)
+
+    fun heal() = act(ActionType.HEAL)
+
+    fun setHemisphere(value: Hemisphere) {
+        viewModelScope.launch {
+            app.climateSettings.setHemisphere(value)
+            lock.withLock { show(repository.advance(clock.now())) }
+        }
+    }
 
     fun setNeedReminders(enabled: Boolean) {
         viewModelScope.launch { app.reminderSettings.setNeeds(enabled) }
@@ -151,6 +167,7 @@ class GameViewModel(private val app: AndroliveApp) : ViewModel() {
                 loaded = true,
                 creature = creature,
                 now = clock.now(),
+                weather = household?.let { h -> repository.weather(h, clock.now()) },
                 clockOffset = clock.offset,
                 debugEvents = events,
                 debugSummaries = summaries,

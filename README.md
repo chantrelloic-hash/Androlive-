@@ -6,9 +6,9 @@ Projet personnel, sans publicité, sans paiement et sans collecte de données.
 
 ## État
 
-Étape 4 sur 6 du MVP : les 3 espèces. Au premier lancement, trois œufs attendent, chacun avec un indice (humide, qui glousse, terreux) mais sans nom d'espèce. L'œuf choisi éclot 30 minutes plus tard, même app fermée, et on donne un nom à la créature. Bulbe, Plumo et Motte vivent à des rythmes différents, avec leurs 6 formes dessinées en formes simples, et chacune a son aliment bizarre. Les formes découvertes sont notées dans le carnet (l'écran viendra plus tard).
+Étape 4 bis du MVP : la météo. Elle est simulée, sans réseau : saisons selon l'hémisphère (réglable), température qui suit l'heure et l'année, vagues de froid et de chaleur, six temps qui changent par blocs de 6 heures, et de rares phénomènes absurdes (pluie de grenouilles, neige tiède…). Chaque espèce y réagit à sa façon, la créature porte écharpe, parapluie ou éventail, et deux maladies de saison apparaissent : le Rhume (guérit seul en un jour et demi, ou avec Soigner) et le Coup de chaleur (un bain, ou 3 heures au frais). Aucune maladie ne tue.
 
-Déjà en place : cycle de vie (bébé, ado, adulte, ancien), formes selon les soins, maladies cosmétiques, détresse et mort après 72 h d'abandon, journal d'absence, notifications (3 par jour au plus, jamais la nuit).
+Déjà en place : 3 espèces (Bulbe, Plumo, Motte) choisies à l'œuf, cycle de vie (bébé, ado, adulte, ancien), formes selon les soins, maladies cosmétiques, détresse et mort après 72 h d'abandon, journal d'absence, notifications (3 par jour au plus, jamais la nuit).
 
 ## Principes
 
