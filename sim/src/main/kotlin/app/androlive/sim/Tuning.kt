@@ -73,6 +73,43 @@ data class Tuning(
     /** Motte n'aime pas être trop propre : au-dessus de ce seuil, humeur −2 / h en plus. */
     val motteTooCleanAbove: Double = 90.0,
     val motteTooCleanMoodPerHour: Double = 2.0,
+    // ---- Cycle de vie ----
+    val hatchDelay: Duration = Duration.ofMinutes(30),
+    val teenAge: Duration = Duration.ofDays(2),
+    val adultAge: Duration = Duration.ofDays(7),
+    val elderAge: Duration = Duration.ofDays(30),
+    /** Départ de vieillesse : âge tiré entre ces deux bornes à l'entrée en ELDER. */
+    val oldAgeMin: Duration = Duration.ofDays(40),
+    val oldAgeMax: Duration = Duration.ofDays(50),
+    val teenCaredScore: Double = 60.0,
+    val adultCaredScore: Double = 70.0,
+    val adultNeglectHours: Double = 24.0,
+    val eccentricActionShare: Double = 0.4,
+    /** Poids du score de soin instantané : faim, humeur, propreté, énergie. */
+    val careWeights: NeedFactors = NeedFactors(hunger = 0.35, clean = 0.20, mood = 0.25, energy = 0.20),
+    /** Heure locale de clôture du jour simulé. */
+    val dayCloseHour: Int = 4,
+    // ---- Détresse ----
+    val distressRisePerHour: Double = 1.0,
+    val distressFallPerHour: Double = 2.0,
+    val distressFading: Double = 24.0,
+    val distressWill: Double = 48.0,
+    val distressDeath: Double = 72.0,
+    // ---- Maladies ----
+    val moisiAfter: Duration = Duration.ofHours(6),
+    val maigrichonAfter: Duration = Duration.ofHours(12),
+    val maigrichonCureMeals: Int = 2,
+    val maxIllnesses: Int = 2,
+    // ---- Actions ----
+    val playMood: Double = 25.0,
+    val playMoodPlumo: Double = 35.0,
+    val playEnergy: Double = -5.0,
+    /** À partir du 3e jeu dans l'heure, le gain d'humeur tombe à cette valeur. */
+    val playFullEffectPerHour: Int = 2,
+    val playReducedMood: Double = 5.0,
+    val playRefusedBelowEnergy: Double = 10.0,
+    val petMood: Double = 5.0,
+    val petMaxPerHour: Int = 10,
     /** Actions : fenêtre des rendements décroissants. */
     val actionMemory: Duration = Duration.ofMinutes(60),
     val mealHunger: Double = 35.0,

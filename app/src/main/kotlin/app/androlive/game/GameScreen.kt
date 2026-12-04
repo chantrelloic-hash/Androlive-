@@ -1,6 +1,12 @@
 package app.androlive.game
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +28,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,9 +41,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -45,6 +55,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import app.androlive.sim.Creature
 import app.androlive.sim.Lineage
 import app.androlive.sim.Need
+import app.androlive.sim.Phase
 import app.androlive.sim.Tier
 import app.androlive.sim.Tuning
 import kotlinx.coroutines.delay
@@ -85,25 +96,53 @@ fun GameScreen(vm: GameViewModel) {
         val creature = state.creature
         if (state.loaded && creature == null) {
             Text("Personne à la maison.", style = MaterialTheme.typography.titleMedium)
-            Text("L'écran des œufs arrive plus tard. En attendant :")
-            Button(onClick = vm::debugCreate) { Text("Faire apparaître un bébé Plumo") }
+            Text("L'écran des œufs arrive à l'étape 4. En attendant :")
+            Button(onClick = { vm.debugCreate() }) { Text("Faire apparaître un bébé Plumo") }
         }
 
         state.journal?.let { lines -> JournalCard(lines, onDismiss = vm::dismissJournal) }
 
-        if (creature != null) {
+        if (creature != null && creature.phase == Phase.DEAD) {
+            Text(deathLine(creature), style = MaterialTheme.typography.titleMedium)
+            Text("La tombe et le nouvel œuf arrivent à l'étape 6. En attendant, le debug permet de recommencer.")
+        } else if (creature != null) {
+            NotificationPermission()
             Text(creature.name, style = MaterialTheme.typography.headlineSmall)
-            CreaturePlaceholder(creature)
+            Text(
+                "${creature.form?.displayName ?: creature.lineage?.name.orEmpty()} · ${ageDays(creature)} j",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            CreaturePlaceholder(creature, onPet = { vm.dismissMessage(); vm.pet() })
+            if (creature.illnesses.isNotEmpty()) {
+                Text(
+                    creature.illnesses.keys.joinToString(" · ") { illnessLabel(it) },
+                    color = Color(0xFF4E8A3A),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            if (creature.distress >= 48.0) {
+                Text(
+                    "Testament : « Je lègue mon caillou au caillou. »",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontStyle = FontStyle.Italic,
+                )
+            }
             Need.entries.forEach { Gauge(it, creature.needs[it]) }
             state.message?.let { msg ->
                 Text(msg, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { vm.dismissMessage(); vm.feed() }) { Text("Nourrir") }
                 Button(onClick = { vm.dismissMessage(); vm.wash() }) { Text("Laver") }
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { vm.dismissMessage(); vm.play() }) { Text("Jouer") }
+                Button(onClick = { vm.dismissMessage(); vm.bed() }, enabled = !creature.asleep) { Text("Coucher") }
+            }
+            Text("Touche-le pour le caresser.", style = MaterialTheme.typography.bodySmall)
         }
 
+        if (state.loaded) ReminderSettingsPanel(vm)
         if (state.loaded) DebugPanel(state, vm)
     }
 }
@@ -121,7 +160,7 @@ private fun JournalCard(lines: List<String>, onDismiss: () -> Unit) {
 
 /** Placeholder de l'étape 2 : un rond coloré et un émoji. Le vrai dessin viendra en V4. */
 @Composable
-private fun CreaturePlaceholder(c: Creature) {
+private fun CreaturePlaceholder(c: Creature, onPet: () -> Unit) {
     val (emoji, color) = when (c.lineage) {
         Lineage.BULBE -> "🫧" to Color(0xFF8EC9E8)
         Lineage.PLUMO -> "🐤" to Color(0xFFF6D776)
@@ -129,8 +168,14 @@ private fun CreaturePlaceholder(c: Creature) {
         else -> "🥚" to Color(0xFFDDDDDD)
     }
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        // Détresse 24 : la créature pâlit.
+        val pale = c.distress >= 24.0
         Box(
-            modifier = Modifier.size(160.dp).clip(CircleShape).background(color),
+            modifier = Modifier
+                .size(160.dp)
+                .clip(CircleShape)
+                .background(if (pale) color.copy(alpha = 0.35f) else color)
+                .clickable(onClick = onPet),
             contentAlignment = Alignment.Center,
         ) {
             Text(emoji, fontSize = 72.sp)
@@ -188,18 +233,76 @@ private fun DebugPanel(state: GameUiState, vm: GameViewModel) {
         OutlinedButton(onClick = { vm.debugAdvance(Duration.ofDays(3)) }) { Text("+3 j") }
     }
 
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { vm.debugAdvance(Duration.ofMinutes(10)) }) { Text("+10 min") }
+        OutlinedButton(onClick = { vm.debugAdvance(Duration.ofDays(1)) }) { Text("+1 j") }
+    }
+
     state.creature?.let { c ->
-        Mono("lignée ${c.lineage}  phase ${c.phase}  rôle ${c.role}")
+        Mono("lignée ${c.lineage}  phase ${c.phase}  forme ${c.form}  rôle ${c.role}")
+        Mono("né ${c.bornAt?.format() ?: "-"}  départ ${c.elderDeathAt?.format() ?: "-"}")
+        Mono("score phase %.1f  négligence %.1f h  actions %s".format(
+            Locale.ROOT, c.phaseStats.careScore, c.phaseStats.neglectHours, c.phaseStats.actions,
+        ))
+        Mono("détresse %.2f  vides %s  maladies %s".format(
+            Locale.ROOT, c.distress, c.emptySince.keys, c.illnesses.keys,
+        ))
         Need.entries.forEach { need -> Mono("%-7s %8.3f".format(Locale.ROOT, need.name, c.needs[need])) }
         Mono("endormi ${c.asleep} (${c.sleepKind ?: "-"}) jusqu'à ${c.sleepUntil?.format() ?: "-"}")
         Mono("lastUpdate ${c.lastUpdate.format()}")
+    }
+    if (state.debugSummaries.isNotEmpty()) {
+        Spacer(Modifier.height(4.dp))
+        Text("Bilans journaliers", style = MaterialTheme.typography.titleSmall)
+        state.debugSummaries.forEach { d ->
+            Mono("${d.day}  soin ${d.careScore?.let { "%.0f".format(Locale.ROOT, it) } ?: "…"}  " +
+                "négl. ${d.neglectHours?.let { "%.1f".format(Locale.ROOT, it) } ?: "…"} h  visites ${d.visits}  ${d.counts}")
+        }
     }
     if (state.debugEvents.isNotEmpty()) {
         Spacer(Modifier.height(4.dp))
         Text("Derniers événements", style = MaterialTheme.typography.titleSmall)
         state.debugEvents.forEach { e -> Mono("${Instant.ofEpochMilli(e.at).format()}  ${e.type}  ${e.payloadJson}") }
     }
-    OutlinedButton(onClick = vm::debugReset) { Text("Tout effacer") }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = vm::debugReset) { Text("Tout effacer") }
+    }
+    if (state.creature == null || state.creature.phase == Phase.DEAD) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(Lineage.BULBE, Lineage.PLUMO, Lineage.MOTTE).forEach { l ->
+                OutlinedButton(onClick = { vm.debugReset(); vm.debugCreate(l) }) { Text(l.name.lowercase()) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReminderSettingsPanel(vm: GameViewModel) {
+    val prefs by vm.reminderPrefs.collectAsStateWithLifecycle()
+    HorizontalDivider()
+    Text("Notifications", style = MaterialTheme.typography.titleSmall)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Faim ou propreté qui urge", modifier = Modifier.weight(1f))
+        Switch(checked = prefs.needs, onCheckedChange = vm::setNeedReminders)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Détresse (même la nuit)", modifier = Modifier.weight(1f))
+        Switch(checked = prefs.distress, onCheckedChange = vm::setDistressReminders)
+    }
+    Text("3 par jour au plus, jamais entre 22 h et 8 h.", style = MaterialTheme.typography.bodySmall)
+}
+
+/** Android 13 et plus : la permission est demandée une fois qu'il y a une créature éclose. */
+@Composable
+private fun NotificationPermission() {
+    if (Build.VERSION.SDK_INT < 33) return
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!granted) launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
 }
 
 @Composable

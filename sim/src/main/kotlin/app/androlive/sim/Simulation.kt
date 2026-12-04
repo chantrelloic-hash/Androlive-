@@ -12,13 +12,14 @@ private const val NANOS_PER_HOUR = 3_600_000_000_000.0
 /**
  * Fait avancer une créature jusqu'à [to]. Fonction pure : même entrée, même sortie.
  *
- * Le temps avance par tranches pendant lesquelles chaque besoin évolue en ligne droite.
- * Une tranche dure au plus 1 heure, alignée sur l'heure locale de [zone], et elle est
- * coupée à chaque instant où quelque chose change : un besoin atteint un seuil
- * (palier, énergie 0, propreté 90 pour Motte), une fenêtre de sommeil s'ouvre ou se
- * ferme, un sommeil se termine. Les événements sont donc datés exactement.
+ * Le temps avance par tranches pendant lesquelles chaque besoin (et la détresse) évolue
+ * en ligne droite. Une tranche dure au plus 1 heure, alignée sur l'heure locale de [zone],
+ * et elle est coupée à chaque instant où quelque chose change : un besoin atteint un seuil,
+ * une fenêtre de sommeil s'ouvre ou se ferme, un sommeil se termine, un âge de passage,
+ * une maladie, la clôture du jour à 4 h. Les événements sont donc datés exactement.
  *
  * Si [to] n'est pas après `lastUpdate` (horloge qui recule), rien ne change.
+ * Une créature morte ne bouge plus : la simulation s'arrête à l'instant de la mort.
  */
 fun simulate(
     state: Creature,
@@ -27,47 +28,83 @@ fun simulate(
     tuning: Tuning = Tuning.DEFAULT,
 ): SimResult {
     if (!to.isAfter(state.lastUpdate)) return SimResult(state, emptyList())
-    // Une créature morte ne bouge plus ; un œuf n'a pas de besoins.
     if (state.phase == Phase.DEAD) return SimResult(state, emptyList())
-    if (state.phase == Phase.EGG) return SimResult(state.copy(lastUpdate = to), emptyList())
 
     val end = minOf(to, state.lastUpdate.plus(tuning.maxCatchUp))
-    val windows = tuning.sleepWindows[state.lineage].orEmpty()
     val events = mutableListOf<SimEvent>()
-    var c = state
+    var c = normalize(state, state.lastUpdate, tuning)
     var t = state.lastUpdate
 
     while (true) {
-        c = transitions(c, t, zone, windows, tuning, events)
+        c = transitions(c, t, zone, tuning, events)
+        if (c.phase == Phase.DEAD) return SimResult(c, events)
         if (!t.isBefore(end)) break
 
+        if (c.phase == Phase.EGG) {
+            // Un œuf n'a pas de besoins : on saute jusqu'à l'éclosion.
+            t = c.hatchAt?.takeIf { it.isAfter(t) && it.isBefore(end) } ?: end
+            continue
+        }
+
+        val windows = tuning.sleepWindows[c.lineage].orEmpty()
         val inWindow = inWindow(t, zone, windows)
-        val rates = Need.entries.associateWith { rate(c, it, inWindow, tuning) }
+        val rates = Need.entries.associateWith { effectiveRate(c, it, rate(c, it, inWindow, tuning)) }
+        val distressRate = distressRate(c, tuning)
 
         var cut = minOf(end, nextLocalHour(t, zone))
-        nextWindowBoundary(t, zone, windows)?.let { cut = minOf(cut, it) }
-        if (c.asleep && c.sleepUntil != null && c.sleepUntil.isAfter(t)) cut = minOf(cut, c.sleepUntil)
+        fun cutAt(candidate: Instant?) {
+            if (candidate != null && candidate.isAfter(t) && candidate.isBefore(cut)) cut = candidate
+        }
+        cutAt(nextWindowBoundary(t, zone, windows))
+        if (c.asleep) cutAt(c.sleepUntil)
+        cutAt(c.dayStart?.let { dayEnd(it, zone, tuning) })
+        cutAt(nextAgeTransition(c, tuning))
+        cutAt(nextIllnessOnset(c, tuning))
 
-        // Le prochain point de rupture de chaque besoin, dans le sens où il évolue.
-        val crossings = Need.entries.mapNotNull { need -> nextCrossing(c, need, rates.getValue(need), t, tuning) }
-        crossings.minOfOrNull { it.at }?.let { if (!it.isAfter(cut)) cut = it }
+        val crossings = Need.entries.mapNotNull { nextCrossing(c, it, rates.getValue(it), t, tuning) }
+        val distressCrossing = nextDistressCrossing(c.distress, distressRate, t, tuning)
+        (crossings.map { it.at } + listOfNotNull(distressCrossing?.second)).forEach { at ->
+            if (!at.isBefore(t) && !at.isAfter(cut)) cut = at
+        }
 
         val hours = Duration.between(t, cut).toNanos() / NANOS_PER_HOUR
         var needs = c.needs
         for (need in Need.entries) {
             needs = needs.with(need, (needs[need] + rates.getValue(need) * hours).coerceIn(0.0, 100.0))
         }
-        // Un besoin qui atteint son seuil est posé exactement dessus : pas de dérive d'arrondi.
+        var emptySince = c.emptySince
         for (x in crossings.filter { it.at == cut }) {
+            // Le besoin qui atteint son seuil est posé exactement dessus : pas de dérive d'arrondi.
             needs = needs.with(x.need, x.value)
-            x.tier?.let { (from, to) -> events += TierCrossed(x.at, x.need, from, to) }
+            val tier = x.tier ?: continue
+            events += TierCrossed(x.at, x.need, tier.first, tier.second)
+            emptySince = if (tier.second == Tier.EMPTY) emptySince + (x.need to x.at) else emptySince - x.need
         }
-        c = c.copy(needs = needs)
+
+        var distress = (c.distress + distressRate * hours).coerceIn(0.0, tuning.distressDeath)
+        if (distressCrossing != null && distressCrossing.second == cut) {
+            distress = distressCrossing.first
+            if (distressRate > 0) {
+                when (distress) {
+                    tuning.distressFading -> events += DistressFading(cut)
+                    tuning.distressWill -> events += DistressWill(cut)
+                }
+            }
+        }
+
+        val careIntegral = (careScore(c.needs, tuning) + careScore(needs, tuning)) / 2 * hours
+        val neglect = if (c.emptySince.size >= 2) hours else 0.0
+        c = c.copy(
+            needs = needs,
+            emptySince = emptySince,
+            distress = distress,
+            phaseStats = c.phaseStats.add(careIntegral, hours, neglect),
+            dayStats = c.dayStats.add(careIntegral, hours, neglect),
+        )
         t = cut
     }
 
-    // Rattrapage plafonné : au-delà de maxCatchUp les jauges sont vides depuis longtemps,
-    // on saute à la fin. (À l'étape 3, la créature sera morte bien avant.)
+    // Rattrapage plafonné à maxCatchUp : on saute à la fin.
     val pruned = c.recentActions.filter { Duration.between(it.at, to) < tuning.actionMemory }
     return SimResult(c.copy(lastUpdate = to, recentActions = pruned), events)
 }
@@ -89,21 +126,105 @@ fun simulateHousehold(
     )
 }
 
+/** Score de soin instantané, 0 à 100. */
+fun careScore(needs: Needs, tuning: Tuning = Tuning.DEFAULT): Double =
+    Need.entries.sumOf { tuning.careWeights[it] * needs[it] }
+
+private fun CareStats.add(integral: Double, h: Double, neglect: Double) =
+    copy(careIntegral = careIntegral + integral, hours = hours + h, neglectHours = neglectHours + neglect)
+
 /**
- * Changements d'état instantanés à l'instant [t] : réveil, endormissement.
- * Appliquer deux fois au même instant ne change rien de plus.
+ * Remet `emptySince` d'accord avec les valeurs (utile pour un état écrit à la main ou après
+ * une action) : sous le seuil Vide la jauge est Vide, au-dessus elle ne l'est pas, et pile sur
+ * le seuil on garde l'état connu (elle vient d'y arriver, en descendant ou en montant).
  */
+internal fun normalize(c: Creature, at: Instant, tuning: Tuning): Creature {
+    if (c.phase == Phase.EGG || c.phase == Phase.DEAD) return c
+    val limit = tuning.tierThresholds.last()
+    var emptySince = c.emptySince
+    for (need in Need.entries) {
+        val v = c.needs[need]
+        if (v < limit && need !in emptySince) emptySince = emptySince + (need to at)
+        if (v > limit) emptySince = emptySince - need
+    }
+    return c.copy(emptySince = emptySince, dayStart = c.dayStart ?: at)
+}
+
+/** Changements d'état instantanés à l'instant [t]. Appliquer deux fois au même instant ne change rien de plus. */
 private fun transitions(
     creature: Creature,
     t: Instant,
     zone: ZoneId,
-    windows: List<SleepWindow>,
     tuning: Tuning,
     events: MutableList<SimEvent>,
 ): Creature {
     var c = creature
+
+    // Éclosion.
+    if (c.phase == Phase.EGG) {
+        val hatchAt = c.hatchAt
+        val lineage = c.lineage
+        if (hatchAt == null || lineage == null || t.isBefore(hatchAt)) return c
+        events += Hatched(hatchAt, lineage)
+        c = c.copy(
+            phase = Phase.BABY,
+            form = Form.of(lineage, Form.Stage.BABY),
+            bornAt = hatchAt,
+            hatchAt = null,
+            needs = Needs.FULL,
+            dayStart = hatchAt,
+            phaseStats = CareStats(),
+            dayStats = CareStats(),
+        )
+    }
+
+    // Clôture du jour simulé (avant les passages d'âge : le bilan appartient au jour qui finit).
+    val dayStart = c.dayStart
+    if (dayStart != null) {
+        val dayEnd = dayEnd(dayStart, zone, tuning)
+        if (!t.isBefore(dayEnd)) {
+            val day = dayEnd.atZone(zone).toLocalDate().minusDays(1)
+            events += DayClosed(dayEnd, day, c.dayStats)
+            c = c.copy(dayStart = dayEnd, dayStats = CareStats())
+        }
+    }
+
+    // Passages d'âge : dépendent uniquement de l'âge, l'historique choisit la forme.
+    val born = c.bornAt
+    if (born != null) {
+        if (c.phase == Phase.BABY && !t.isBefore(born.plus(tuning.teenAge))) {
+            c = evolve(c, Phase.TEEN, teenStage(c.phaseStats, tuning), born.plus(tuning.teenAge), events)
+        }
+        if (c.phase == Phase.TEEN && !t.isBefore(born.plus(tuning.adultAge))) {
+            c = evolve(c, Phase.ADULT, adultStage(c.phaseStats, tuning), born.plus(tuning.adultAge), events)
+        }
+        if (c.phase == Phase.ADULT && !t.isBefore(born.plus(tuning.elderAge))) {
+            val at = born.plus(tuning.elderAge)
+            events += BecameElder(at)
+            c = c.copy(phase = Phase.ELDER, phaseStats = CareStats(), elderDeathAt = drawOldAge(c, born, tuning))
+        }
+        val oldAge = c.elderDeathAt
+        if (c.phase == Phase.ELDER && oldAge != null && !t.isBefore(oldAge)) {
+            return die(c, oldAge, DeathCause.OLD_AGE, events)
+        }
+    }
+
+    // Mort par négligence : seulement après 72 h de détresse, jamais par surprise.
+    if (c.distress >= tuning.distressDeath) return die(c, t, DeathCause.NEGLECT, events)
+
+    // Maladies cosmétiques.
+    for ((illness, at) in illnessOnsets(c, tuning)) {
+        if (!t.isBefore(at) && illness !in c.illnesses && c.illnesses.size < tuning.maxIllnesses) {
+            events += IllnessStarted(at, illness)
+            c = c.copy(illnesses = c.illnesses + (illness to at), cureProgress = c.cureProgress - illness)
+        }
+    }
+
+    // Sommeil.
+    val windows = tuning.sleepWindows[c.lineage].orEmpty()
     val energy = c.needs.energy
-    if (c.asleep && c.sleepUntil != null && !t.isBefore(c.sleepUntil)) {
+    val sleepUntil = c.sleepUntil
+    if (c.asleep && sleepUntil != null && !t.isBefore(sleepUntil)) {
         c = if (c.sleepKind == SleepKind.NIGHT && energy < 100.0) {
             // Fin de la fenêtre mais pas encore reposé : il dort jusqu'à énergie 100.
             c.copy(sleepUntil = t.plusHours((100.0 - energy) / tuning.sleepEnergyGainPerHour))
@@ -125,7 +246,74 @@ private fun transitions(
     return c
 }
 
+private fun evolve(c: Creature, phase: Phase, stage: Form.Stage, at: Instant, events: MutableList<SimEvent>): Creature {
+    val form = c.lineage?.let { Form.of(it, stage) }
+    events += Evolved(at, c.form, form, phase)
+    return c.copy(phase = phase, form = form, phaseStats = CareStats())
+}
+
+private fun die(c: Creature, at: Instant, cause: DeathCause, events: MutableList<SimEvent>): Creature {
+    events += Died(at, cause)
+    return c.awake().copy(phase = Phase.DEAD, diedAt = at, deathCause = cause, lastUpdate = at)
+}
+
+/** Âge de départ tiré entre 40 et 50 jours, avec une graine dérivée de la créature : déterministe. */
+private fun drawOldAge(c: Creature, born: Instant, tuning: Tuning): Instant {
+    val span = tuning.oldAgeMax.minus(tuning.oldAgeMin).toMinutes()
+    val random = java.util.Random(c.id * 1_000_003L xor born.epochSecond)
+    return born.plus(tuning.oldAgeMin).plusSeconds(random.nextLong(span + 1) * 60)
+}
+
+private fun nextAgeTransition(c: Creature, tuning: Tuning): Instant? {
+    val born = c.bornAt ?: return null
+    return when (c.phase) {
+        Phase.BABY -> born.plus(tuning.teenAge)
+        Phase.TEEN -> born.plus(tuning.adultAge)
+        Phase.ADULT -> born.plus(tuning.elderAge)
+        Phase.ELDER -> c.elderDeathAt
+        else -> null
+    }
+}
+
+private fun illnessOnsets(c: Creature, tuning: Tuning): List<Pair<Illness, Instant>> = listOfNotNull(
+    c.emptySince[Need.CLEAN]?.let { Illness.MOISI to it.plus(tuning.moisiAfter) },
+    c.emptySince[Need.HUNGER]?.let { Illness.MAIGRICHON to it.plus(tuning.maigrichonAfter) },
+)
+
+private fun nextIllnessOnset(c: Creature, tuning: Tuning): Instant? =
+    illnessOnsets(c, tuning).filter { (illness, _) -> illness !in c.illnesses }.minOfOrNull { it.second }
+
+/** Fin du jour simulé commencé à [dayStart] : le prochain 4 h locale strictement après. */
+internal fun dayEnd(dayStart: Instant, zone: ZoneId, tuning: Tuning): Instant {
+    val local = dayStart.atZone(zone)
+    var candidate = local.toLocalDate().atTime(tuning.dayCloseHour, 0).atZone(zone).toInstant()
+    if (!candidate.isAfter(dayStart)) {
+        candidate = local.toLocalDate().plusDays(1).atTime(tuning.dayCloseHour, 0).atZone(zone).toInstant()
+    }
+    return candidate
+}
+
 internal fun Creature.awake(): Creature = copy(asleep = false, sleepKind = null, sleepUntil = null)
+
+/**
+ * La détresse monte de 1 / h tant que faim, propreté et humeur sont Vides, et baisse de 2 / h sinon.
+ * L'énergie n'est pas comptée : le sommeil la remplit tout seul, elle ne reste jamais Vide.
+ */
+private fun distressRate(c: Creature, tuning: Tuning): Double {
+    val allEmpty = listOf(Need.HUNGER, Need.CLEAN, Need.MOOD).all { it in c.emptySince }
+    return when {
+        allEmpty -> tuning.distressRisePerHour
+        c.distress > 0.0 -> -tuning.distressFallPerHour
+        else -> 0.0
+    }
+}
+
+private fun nextDistressCrossing(value: Double, rate: Double, t: Instant, tuning: Tuning): Pair<Double, Instant>? {
+    if (rate == 0.0) return null
+    val points = listOf(0.0, tuning.distressFading, tuning.distressWill, tuning.distressDeath)
+    val target = (if (rate > 0) points.firstOrNull { it > value } else points.lastOrNull { it < value }) ?: return null
+    return target to t.plusHours((target - value) / rate)
+}
 
 /** Variation par heure d'un besoin (négative quand il baisse), tous coefficients appliqués. */
 internal fun rate(c: Creature, need: Need, inWindow: Boolean, tuning: Tuning): Double {
@@ -135,7 +323,7 @@ internal fun rate(c: Creature, need: Need, inWindow: Boolean, tuning: Tuning): D
 
     var base = tuning.baseDecayPerHour.getValue(need)
     if (need == Need.MOOD) {
-        val emptyOthers = listOf(Need.HUNGER, Need.CLEAN, Need.ENERGY).count { tuning.tierOf(c.needs[it]) == Tier.EMPTY }
+        val emptyOthers = listOf(Need.HUNGER, Need.CLEAN, Need.ENERGY).count { it in c.emptySince }
         base += tuning.moodDecayPerEmptyGauge * emptyOthers
     }
     var factor = tuning.lineageFactors.getValue(lineage)[need] * phaseFactor
@@ -149,10 +337,17 @@ internal fun rate(c: Creature, need: Need, inWindow: Boolean, tuning: Tuning): D
     return -decay
 }
 
-/** Valeurs où l'évolution d'un besoin change : seuils de paliers, 0, et 90 en propreté pour Motte. */
+/** Une jauge bloquée à 0 ou à 100 ne bouge plus dans ce sens. */
+private fun effectiveRate(c: Creature, need: Need, rate: Double): Double {
+    val v = c.needs[need]
+    return if ((v <= 0.0 && rate < 0) || (v >= 100.0 && rate > 0)) 0.0 else rate
+}
+
+/** Valeurs où l'évolution d'un besoin change : seuils de paliers, 0, 100, et 90 en propreté pour Motte. */
 private fun breakpoints(c: Creature, need: Need, tuning: Tuning): List<Double> {
     val points = tuning.tierThresholds.toMutableList()
     points += 0.0
+    points += 100.0
     if (need == Need.CLEAN && c.lineage == Lineage.MOTTE) points += tuning.motteTooCleanAbove
     return points.distinct().sortedDescending()
 }
@@ -161,9 +356,8 @@ private fun nextCrossing(c: Creature, need: Need, rate: Double, t: Instant, tuni
     if (rate == 0.0) return null
     val value = c.needs[need]
     val points = breakpoints(c, need, tuning)
-    val target = if (rate < 0) points.firstOrNull { it < value } else points.lastOrNull { it > value }
-    target ?: return null
-    val at = t.plusNanos(((target - value) / rate * NANOS_PER_HOUR).roundToLong())
+    val target = (if (rate < 0) points.firstOrNull { it < value } else points.lastOrNull { it > value }) ?: return null
+    val at = t.plusHours((target - value) / rate)
     val index = tuning.tierThresholds.indexOf(target)
     val tier = when {
         index == -1 -> null

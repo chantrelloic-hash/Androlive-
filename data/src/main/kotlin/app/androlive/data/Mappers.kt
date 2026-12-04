@@ -4,8 +4,21 @@ import app.androlive.sim.ActionApplied
 import app.androlive.sim.ActionRecord
 import app.androlive.sim.ActionRefused
 import app.androlive.sim.ActionType
+import app.androlive.sim.BecameElder
+import app.androlive.sim.CareStats
 import app.androlive.sim.Creature
+import app.androlive.sim.DayClosed
+import app.androlive.sim.DeathCause
+import app.androlive.sim.Died
+import app.androlive.sim.DistressFading
+import app.androlive.sim.DistressWill
+import app.androlive.sim.Evolved
 import app.androlive.sim.FellAsleepAlone
+import app.androlive.sim.Form
+import app.androlive.sim.Hatched
+import app.androlive.sim.Illness
+import app.androlive.sim.IllnessCured
+import app.androlive.sim.IllnessStarted
 import app.androlive.sim.Lineage
 import app.androlive.sim.Need
 import app.androlive.sim.Needs
@@ -29,6 +42,8 @@ internal fun CreatureEntity.toSim(): Creature = Creature(
     name = name,
     lineage = lineage?.let(Lineage::valueOf),
     phase = Phase.valueOf(phase),
+    form = form?.let(Form::valueOf),
+    hatchAt = hatchAt?.let(Instant::ofEpochMilli),
     bornAt = bornAt?.let(Instant::ofEpochMilli),
     lastUpdate = Instant.ofEpochMilli(lastUpdate),
     needs = Needs(hunger = hunger, clean = clean, mood = mood, energy = energy),
@@ -40,6 +55,15 @@ internal fun CreatureEntity.toSim(): Creature = Creature(
         val (type, at) = it.split('@')
         ActionRecord(ActionType.valueOf(type), Instant.ofEpochMilli(at.toLong()))
     },
+    emptySince = emptySince.decodeInstants<Need>(),
+    illnesses = illnesses.decodeInstants<Illness>(),
+    cureProgress = cureProgress.decodeCounts<Illness>(),
+    phaseStats = phaseStats.toSim(),
+    dayStats = dayStats.toSim(),
+    dayStart = dayStart?.let(Instant::ofEpochMilli),
+    elderDeathAt = elderDeathAt?.let(Instant::ofEpochMilli),
+    diedAt = diedAt?.let(Instant::ofEpochMilli),
+    deathCause = deathCause?.let(DeathCause::valueOf),
 )
 
 internal fun Creature.toEntity(): CreatureEntity = CreatureEntity(
@@ -52,6 +76,8 @@ internal fun Creature.toEntity(): CreatureEntity = CreatureEntity(
     name = name,
     lineage = lineage?.name,
     phase = phase.name,
+    form = form?.name,
+    hatchAt = hatchAt?.toEpochMilli(),
     bornAt = bornAt?.toEpochMilli(),
     lastUpdate = lastUpdate.toEpochMilli(),
     hunger = needs.hunger,
@@ -63,7 +89,20 @@ internal fun Creature.toEntity(): CreatureEntity = CreatureEntity(
     sleepKind = sleepKind?.name,
     distress = distress,
     recentActions = recentActions.joinToString(";") { "${it.type.name}@${it.at.toEpochMilli()}" },
+    emptySince = emptySince.encodeInstants(),
+    illnesses = illnesses.encodeInstants(),
+    cureProgress = cureProgress.encodeCounts(),
+    phaseStats = phaseStats.toColumns(),
+    dayStats = dayStats.toColumns(),
+    dayStart = dayStart?.toEpochMilli(),
+    elderDeathAt = elderDeathAt?.toEpochMilli(),
+    diedAt = diedAt?.toEpochMilli(),
+    deathCause = deathCause?.name,
 )
+
+private fun StatsColumns.toSim() = CareStats(careIntegral, hours, neglectHours, actions.decodeCounts<ActionType>())
+
+private fun CareStats.toColumns() = StatsColumns(careIntegral, hours, neglectHours, actions.encodeCounts())
 
 // Les événements deviennent des lignes de care_event et inversement (pour le journal d'absence).
 // Le JSON est écrit et lu à la main : les valeurs sont des noms d'énumération, sans caractère à échapper.
@@ -75,6 +114,18 @@ internal fun SimEvent.toEntity(creatureId: Long): CareEventEntity {
         is WokeUp -> "WOKE_UP" to mapOf("reason" to reason.name)
         is ActionApplied -> "ACTION" to mapOf("action" to action.name)
         is ActionRefused -> "ACTION_REFUSED" to mapOf("action" to action.name, "reason" to reason.name)
+        is Hatched -> "HATCHED" to mapOf("lineage" to lineage.name)
+        is Evolved -> "EVOLVED" to listOfNotNull(
+            from?.let { "from" to it.name }, to?.let { "to" to it.name }, "phase" to phase.name,
+        ).toMap()
+        is BecameElder -> "BECAME_ELDER" to emptyMap()
+        is Died -> "DIED" to mapOf("cause" to cause.name)
+        is IllnessStarted -> "ILLNESS_STARTED" to mapOf("illness" to illness.name)
+        is IllnessCured -> "ILLNESS_CURED" to mapOf("illness" to illness.name)
+        is DistressFading -> "DISTRESS_24" to emptyMap()
+        is DistressWill -> "DISTRESS_48" to emptyMap()
+        // Le bilan du jour va dans daily_summary, pas dans le journal brut.
+        is DayClosed -> "DAY_CLOSED" to mapOf("day" to day.toString())
     }
     return CareEventEntity(
         creatureId = creatureId,
@@ -84,7 +135,7 @@ internal fun SimEvent.toEntity(creatureId: Long): CareEventEntity {
     )
 }
 
-private val FIELD = Regex(""""(\w+)":"(\w+)"""")
+private val FIELD = Regex(""""(\w+)":"([\w-]+)"""")
 
 /** null si le type est inconnu (ligne écrite par une version future ou supprimée). */
 internal fun CareEventEntity.toSimEvent(): SimEvent? {
@@ -101,6 +152,16 @@ internal fun CareEventEntity.toSimEvent(): SimEvent? {
             "ACTION_REFUSED" -> ActionRefused(
                 at, ActionType.valueOf(p.getValue("action")), RefusalReason.valueOf(p.getValue("reason")),
             )
+            "HATCHED" -> Hatched(at, Lineage.valueOf(p.getValue("lineage")))
+            "EVOLVED" -> Evolved(
+                at, p["from"]?.let(Form::valueOf), p["to"]?.let(Form::valueOf), Phase.valueOf(p.getValue("phase")),
+            )
+            "BECAME_ELDER" -> BecameElder(at)
+            "DIED" -> Died(at, DeathCause.valueOf(p.getValue("cause")))
+            "ILLNESS_STARTED" -> IllnessStarted(at, Illness.valueOf(p.getValue("illness")))
+            "ILLNESS_CURED" -> IllnessCured(at, Illness.valueOf(p.getValue("illness")))
+            "DISTRESS_24" -> DistressFading(at)
+            "DISTRESS_48" -> DistressWill(at)
             else -> null
         }
     }.getOrNull()

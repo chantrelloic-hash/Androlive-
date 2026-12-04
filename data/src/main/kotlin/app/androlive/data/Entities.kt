@@ -1,6 +1,7 @@
 package app.androlive.data
 
 import androidx.room.ColumnInfo
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -18,7 +19,10 @@ data class HouseholdEntity(
     val lastSeenAt: Long? = null,
 )
 
-/** Une créature, vivante ou morte (les mortes restent pour la tombe et l'arbre). */
+/**
+ * Une créature, vivante ou morte (les mortes restent pour la tombe et l'arbre).
+ * Les petites collections sont encodées en texte par Codec.kt (pas de TypeConverter).
+ */
 @Entity(
     tableName = "creature",
     foreignKeys = [
@@ -44,6 +48,8 @@ data class CreatureEntity(
     /** null tant que l'œuf n'est pas choisi. */
     val lineage: String?,
     val phase: String,
+    val form: String?,
+    val hatchAt: Long?,
     val bornAt: Long?,
     val lastUpdate: Long,
     val hunger: Double,
@@ -54,8 +60,55 @@ data class CreatureEntity(
     val sleepUntil: Long?,
     val sleepKind: String?,
     val distress: Double,
-    /** Actions de la dernière heure, « TYPE@millis » séparés par des « ; ». */
-    @ColumnInfo(defaultValue = "") val recentActions: String,
+    /** « TYPE@millis » séparés par « ; ». */
+    val recentActions: String,
+    /** « NEED@millis » séparés par « ; ». */
+    val emptySince: String,
+    /** « ILLNESS@millis » séparés par « ; ». */
+    val illnesses: String,
+    /** « ILLNESS=n » séparés par « ; ». */
+    val cureProgress: String,
+    @Embedded(prefix = "phase_") val phaseStats: StatsColumns,
+    @Embedded(prefix = "day_") val dayStats: StatsColumns,
+    val dayStart: Long?,
+    val elderDeathAt: Long?,
+    val diedAt: Long?,
+    val deathCause: String?,
+)
+
+/** Statistiques de soin d'une période (phase ou jour en cours). */
+data class StatsColumns(
+    val careIntegral: Double,
+    val hours: Double,
+    val neglectHours: Double,
+    /** « ACTION=n » séparés par « ; ». */
+    val actions: String,
+)
+
+/** Bilan d'un jour simulé (clos à 4 h locale), gardé toute la vie : tombe et traits. */
+@Entity(
+    tableName = "daily_summary",
+    primaryKeys = ["creatureId", "day"],
+    foreignKeys = [
+        ForeignKey(
+            entity = CreatureEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["creatureId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class DailySummaryEntity(
+    val creatureId: Long,
+    /** Date locale ISO (2026-01-05). */
+    val day: String,
+    val careScore: Double? = null,
+    val neglectHours: Double? = null,
+    /** « ACTION=n » séparés par « ; ». */
+    val counts: String = "",
+    val firstVisitAt: Long? = null,
+    val visits: Int = 0,
+    val longestAbsenceH: Double = 0.0,
 )
 
 /** Journal brut : actions du joueur et événements de simulation (30 jours glissants). */

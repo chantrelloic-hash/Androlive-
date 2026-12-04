@@ -6,7 +6,7 @@ Projet personnel, sans publicité, sans paiement et sans collecte de données.
 
 ## État
 
-Étape 2 sur 6 du MVP : la boucle jouable. Un écran montre la créature (un placeholder), ses 4 jauges par paliers et deux boutons, Nourrir et Laver. La faim, la propreté, l'humeur et l'énergie évoluent, la créature dort selon les horaires de son espèce, et un journal d'absence raconte ce qui s'est passé pendant que l'app était fermée. Un mode debug fait avancer le temps de 1 h, 12 h ou 3 jours.
+Étape 3 sur 6 du MVP : le cycle de vie. La créature grandit (bébé, ado à 2 jours, adulte à 7, ancien à 30) et sa forme dépend de la façon dont on s'en occupe : chaque espèce a 6 formes, dont une forme « négligée » bien réelle. Elle peut attraper Moisi ou Maigrichon, et une jauge de détresse cachée fait qu'elle ne meurt qu'après 72 h d'abandon complet, avec des signes visibles avant. On peut jouer avec elle, la coucher et la caresser. Des notifications préviennent quand la faim ou la propreté urge (3 par jour au plus, jamais la nuit).
 
 ## Principes
 
