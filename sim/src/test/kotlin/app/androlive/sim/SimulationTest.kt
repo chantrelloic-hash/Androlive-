@@ -10,15 +10,17 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 
 /** Horloge fixe de la spec : 2026-01-05T12:00 en Europe/Paris. */
-private val ZONE: ZoneId = ZoneId.of("Europe/Paris")
-private val T0: Instant = ZonedDateTime.of(2026, 1, 5, 12, 0, 0, 0, ZONE).toInstant()
+internal val ZONE: ZoneId = ZoneId.of("Europe/Paris")
+internal val T0: Instant = ZonedDateTime.of(2026, 1, 5, 12, 0, 0, 0, ZONE).toInstant()
 
-private fun creature(
+internal fun creature(
     lineage: Lineage? = Lineage.PLUMO,
     phase: Phase = Phase.TEEN,
     needs: Needs = Needs.FULL,
     lastUpdate: Instant = T0,
     asleep: Boolean = false,
+    sleepKind: SleepKind? = null,
+    sleepUntil: Instant? = null,
     id: Long = 1,
 ) = Creature(
     id = id,
@@ -33,13 +35,14 @@ private fun creature(
     lastUpdate = lastUpdate,
     needs = needs,
     asleep = asleep,
-    sleepUntil = null,
+    sleepUntil = sleepUntil,
+    sleepKind = sleepKind,
     distress = 0.0,
 )
 
-private fun Instant.plusHours(h: Long): Instant = plus(Duration.ofHours(h))
+internal fun Instant.plusHours(h: Long): Instant = plus(Duration.ofHours(h))
 
-private fun assertNeedsEqual(expected: Needs, actual: Needs, tolerance: Double = 1e-9) {
+internal fun assertNeedsEqual(expected: Needs, actual: Needs, tolerance: Double = 1e-9) {
     for (need in Need.entries) {
         assertEquals(expected[need], actual[need], tolerance, "besoin $need")
     }
@@ -213,10 +216,37 @@ class SimulationTest {
         }
 
         @Test
-        fun `humeur et energie ne bougent pas encore a l'etape 1`() {
-            val needs = simulate(creature(), T0.plusHours(10), ZONE).state.needs
-            assertEquals(100.0, needs.mood)
-            assertEquals(100.0, needs.energy)
+        fun `humeur - 5 par heure de plus par jauge Vide`() {
+            val start = creature(Lineage.MOTTE, needs = Needs(hunger = 5.0, clean = 5.0, mood = 100.0, energy = 100.0))
+            val result = simulate(start, T0.plus(Duration.ofMinutes(30)), ZONE)
+            val perHour = (100.0 / 36 + 2 * 5.0) * 0.8
+            assertEquals(100 - 0.5 * perHour, result.state.needs.mood, 1e-9)
+        }
+
+        @Test
+        fun `Motte trop propre - humeur 2 par heure de plus au-dessus de 90`() {
+            val result = simulate(creature(Lineage.MOTTE), T0.plusHours(1), ZONE)
+            // Propreté de 100 à 99,67 : toujours au-dessus de 90 pendant l'heure.
+            assertEquals(100 - (100.0 / 36 * 0.8 + 2.0), result.state.needs.mood, 1e-9)
+        }
+
+        @Test
+        fun `energie x 1,5 eveille pendant la fenetre de sommeil`() {
+            // Plumo, fenêtre 21 h - 7 h : de 21 h à 22 h, éveillé avec assez d'énergie.
+            val start = creature(lastUpdate = T0.plusHours(9))
+            val result = simulate(start, T0.plusHours(10), ZONE)
+            assertEquals(100 - 100.0 / 16 * 1.2 * 1.5, result.state.needs.energy, 1e-9)
+            assertTrue(!result.state.asleep)
+        }
+
+        @Test
+        fun `energie remonte de 20 par heure en dormant`() {
+            val start = creature(
+                needs = Needs.FULL.copy(energy = 40.0),
+                asleep = true, sleepKind = SleepKind.NAP, sleepUntil = T0.plusHours(1),
+            )
+            val result = simulate(start, T0.plus(Duration.ofMinutes(45)), ZONE)
+            assertEquals(55.0, result.state.needs.energy, 1e-9)
         }
     }
 

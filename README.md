@@ -6,7 +6,7 @@ Projet personnel, sans publicité, sans paiement et sans collecte de données.
 
 ## État
 
-Étape 1 sur 6 du MVP : le squelette. Le moteur de simulation fait baisser la faim et la propreté heure par heure, la base Room sauvegarde l'état, et un écran de debug affiche les valeurs brutes. Il n'y a pas encore de jeu à proprement parler.
+Étape 2 sur 6 du MVP : la boucle jouable. Un écran montre la créature (un placeholder), ses 4 jauges par paliers et deux boutons, Nourrir et Laver. La faim, la propreté, l'humeur et l'énergie évoluent, la créature dort selon les horaires de son espèce, et un journal d'absence raconte ce qui s'est passé pendant que l'app était fermée. Un mode debug fait avancer le temps de 1 h, 12 h ou 3 jours.
 
 ## Principes
 

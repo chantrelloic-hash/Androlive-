@@ -14,6 +14,8 @@ import androidx.room.PrimaryKey
 data class HouseholdEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val createdAt: Long,
+    /** Dernière fois que le joueur a quitté l'écran : le journal d'absence part de là. */
+    val lastSeenAt: Long? = null,
 )
 
 /** Une créature, vivante ou morte (les mortes restent pour la tombe et l'arbre). */
@@ -50,7 +52,10 @@ data class CreatureEntity(
     val energy: Double,
     val asleep: Boolean,
     val sleepUntil: Long?,
+    val sleepKind: String?,
     val distress: Double,
+    /** Actions de la dernière heure, « TYPE@millis » séparés par des « ; ». */
+    @ColumnInfo(defaultValue = "") val recentActions: String,
 )
 
 /** Journal brut : actions du joueur et événements de simulation (30 jours glissants). */

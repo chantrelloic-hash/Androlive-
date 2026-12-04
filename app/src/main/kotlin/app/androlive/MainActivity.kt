@@ -6,18 +6,18 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.lifecycle.viewmodel.compose.viewModel
-import app.androlive.debug.DebugScreen
-import app.androlive.debug.DebugViewModel
+import app.androlive.game.GameScreen
+import app.androlive.game.GameViewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val repository = (application as AndroliveApp).repository
+        val app = application as AndroliveApp
         setContent {
             MaterialTheme {
-                val vm: DebugViewModel = viewModel(factory = DebugViewModel.factory(repository))
-                DebugScreen(vm)
+                val vm: GameViewModel = viewModel(factory = GameViewModel.factory(app.repository, app.clock))
+                GameScreen(vm)
             }
         }
     }

@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 
 @Database(
     entities = [HouseholdEntity::class, CreatureEntity::class, CareEventEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class AndroliveDatabase : RoomDatabase() {
@@ -18,6 +18,9 @@ abstract class AndroliveDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AndroliveDatabase =
             Room.databaseBuilder(context.applicationContext, AndroliveDatabase::class.java, "androlive.db")
+                // Avant la sortie du MVP, un changement de schéma efface la partie de test.
+                // Les migrations écrites à la main commenceront avec la première vraie partie.
+                .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
     }
 }
