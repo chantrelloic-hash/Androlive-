@@ -11,7 +11,12 @@ import app.androlive.sim.FellAsleepAlone
 import app.androlive.sim.Hatched
 import app.androlive.sim.Illness
 import app.androlive.sim.IllnessStarted
+import app.androlive.sim.Hemisphere
 import app.androlive.sim.Need
+import app.androlive.sim.Oddity
+import app.androlive.sim.Season
+import app.androlive.sim.Sky
+import app.androlive.sim.WeatherOddity
 import app.androlive.sim.RefusalReason
 import app.androlive.sim.SimEvent
 import app.androlive.sim.Tier
@@ -32,7 +37,10 @@ fun journalLine(event: SimEvent, name: String): String? = when (event) {
     is IllnessStarted -> when (event.illness) {
         Illness.MOISI -> "$name s'est couvert de petites taches vertes."
         Illness.MAIGRICHON -> "$name a fondu. On voit le jour à travers."
+        Illness.RHUME -> "$name a éternué si fort qu'il a reculé d'un pas."
+        Illness.COUP_DE_CHALEUR -> "$name a chauffé. Il est tout rouge et un peu mou."
     }
+    is WeatherOddity -> oddityLine(event.oddity, name)
     is FellAsleepAlone -> "$name s'est endormi tout seul, là où il était."
     is TierCrossed -> if (event.to != Tier.EMPTY) null else when (event.need) {
         Need.HUNGER -> "$name a eu très faim. Il a mâchouillé le coin du tapis."
@@ -53,11 +61,50 @@ fun refusalLine(event: ActionRefused, name: String): String = when (event.reason
     RefusalReason.TOO_TIRED -> "$name bâille. Trop fatigué pour jouer."
     RefusalReason.NOT_HATCHED -> "L'œuf ne réagit pas. C'est un œuf."
     RefusalReason.DEAD -> "Il est trop tard."
+    RefusalReason.NOT_SICK -> "« Je ne suis pas malade. Enfin, je crois. » $name a l'air vexé."
+    RefusalReason.TOO_SOON -> "$name a déjà eu son remède. Il cache la cuillère."
 }
 
 fun illnessLabel(illness: Illness): String = when (illness) {
     Illness.MOISI -> "Moisi"
     Illness.MAIGRICHON -> "Maigrichon"
+    Illness.RHUME -> "Rhume"
+    Illness.COUP_DE_CHALEUR -> "Coup de chaleur"
+}
+
+fun oddityLine(oddity: Oddity, name: String): String = when (oddity) {
+    Oddity.FROG_RAIN -> "Il a plu des grenouilles. $name en a gardé une, par politesse."
+    Oddity.VANILLA_FOG -> "Un brouillard parfumé à la vanille est passé. $name l'a léché."
+    Oddity.UPSIDE_DOWN_RAINBOW -> "Un arc-en-ciel à l'envers. $name a penché la tête jusqu'à tomber."
+    Oddity.WARM_SNOW -> "Il a neigé tiède. $name n'a pas su quoi en penser."
+}
+
+fun oddityLabel(oddity: Oddity): String = when (oddity) {
+    Oddity.FROG_RAIN -> "Pluie de grenouilles"
+    Oddity.VANILLA_FOG -> "Brouillard à la vanille"
+    Oddity.UPSIDE_DOWN_RAINBOW -> "Arc-en-ciel à l'envers"
+    Oddity.WARM_SNOW -> "Neige tiède"
+}
+
+fun skyLabel(sky: Sky): String = when (sky) {
+    Sky.SUN -> "☀️ Soleil"
+    Sky.CLOUDS -> "☁️ Nuages"
+    Sky.RAIN -> "🌧️ Pluie"
+    Sky.STORM -> "⛈️ Orage"
+    Sky.FOG -> "🌫️ Brouillard"
+    Sky.SNOW -> "❄️ Neige"
+}
+
+fun seasonLabel(season: Season): String = when (season) {
+    Season.WINTER -> "hiver"
+    Season.SPRING -> "printemps"
+    Season.SUMMER -> "été"
+    Season.AUTUMN -> "automne"
+}
+
+fun hemisphereLabel(hemisphere: Hemisphere): String = when (hemisphere) {
+    Hemisphere.NORTH -> "Nord"
+    Hemisphere.SOUTH -> "Sud"
 }
 
 fun deathLine(c: Creature): String = when (c.deathCause) {

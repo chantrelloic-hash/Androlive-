@@ -17,6 +17,8 @@ data class HouseholdEntity(
     val createdAt: Long,
     /** Dernière fois que le joueur a quitté l'écran : le journal d'absence part de là. */
     val lastSeenAt: Long? = null,
+    /** Graine de la météo simulée, tirée à la création du foyer. */
+    @ColumnInfo(defaultValue = "0") val weatherSeed: Long = 0,
 )
 
 /**
@@ -68,6 +70,10 @@ data class CreatureEntity(
     val illnesses: String,
     /** « ILLNESS=n » séparés par « ; ». */
     val cureProgress: String,
+    /** Guérisons spontanées prévues, « ILLNESS@millis » séparés par « ; ». */
+    @ColumnInfo(defaultValue = "") val selfCureAt: String = "",
+    /** Coup de chaleur : début de la série d'heures au frais. */
+    val coolSince: Long? = null,
     @Embedded(prefix = "phase_") val phaseStats: StatsColumns,
     @Embedded(prefix = "day_") val dayStats: StatsColumns,
     val dayStart: Long?,
