@@ -56,11 +56,14 @@ class WeatherTest {
 
         @Test
         fun `le temps change par blocs de 6 h`() {
-            val dayStart = ZonedDateTime.of(2026, 3, 10, 0, 0, 0, 0, ZONE).toInstant()
+            // En heures locales : le 29 mars (changement d'heure) compte aussi.
+            val firstDay = ZonedDateTime.of(2026, 3, 10, 0, 0, 0, 0, ZONE).toLocalDate()
             for (day in 0L until 60) {
-                for (block in 0L until 4) {
-                    val first = dayStart.plus(Duration.ofDays(day)).plusHours(block * 6)
-                    val skies = (0L until 6).map { weatherAt(NORTH, first.plusHours(it), ZONE).sky }.toSet()
+                for (block in 0 until 4) {
+                    val skies = (0 until 6).map { h ->
+                        val local = firstDay.plusDays(day).atTime(block * 6 + h, 30).atZone(ZONE)
+                        weatherAt(NORTH, local.toInstant(), ZONE).sky
+                    }.toSet()
                     assertEquals(1, skies.size, "jour $day bloc $block : $skies")
                 }
             }
