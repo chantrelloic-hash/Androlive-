@@ -131,3 +131,11 @@ data class CareEventEntity(
     val type: String,
     @ColumnInfo(defaultValue = "{}") val payloadJson: String,
 )
+
+/** Carnet d'évolution : formes découvertes, partagé entre toutes les vies. L'écran arrive en V1. */
+@Entity(tableName = "codex")
+data class CodexEntity(
+    @PrimaryKey val form: String,
+    val species: String,
+    val discoveredAt: Long,
+)

@@ -6,7 +6,9 @@ Projet personnel, sans publicité, sans paiement et sans collecte de données.
 
 ## État
 
-Étape 3 sur 6 du MVP : le cycle de vie. La créature grandit (bébé, ado à 2 jours, adulte à 7, ancien à 30) et sa forme dépend de la façon dont on s'en occupe : chaque espèce a 6 formes, dont une forme « négligée » bien réelle. Elle peut attraper Moisi ou Maigrichon, et une jauge de détresse cachée fait qu'elle ne meurt qu'après 72 h d'abandon complet, avec des signes visibles avant. On peut jouer avec elle, la coucher et la caresser. Des notifications préviennent quand la faim ou la propreté urge (3 par jour au plus, jamais la nuit).
+Étape 4 sur 6 du MVP : les 3 espèces. Au premier lancement, trois œufs attendent, chacun avec un indice (humide, qui glousse, terreux) mais sans nom d'espèce. L'œuf choisi éclot 30 minutes plus tard, même app fermée, et on donne un nom à la créature. Bulbe, Plumo et Motte vivent à des rythmes différents, avec leurs 6 formes dessinées en formes simples, et chacune a son aliment bizarre. Les formes découvertes sont notées dans le carnet (l'écran viendra plus tard).
+
+Déjà en place : cycle de vie (bébé, ado, adulte, ancien), formes selon les soins, maladies cosmétiques, détresse et mort après 72 h d'abandon, journal d'absence, notifications (3 par jour au plus, jamais la nuit).
 
 ## Principes
 

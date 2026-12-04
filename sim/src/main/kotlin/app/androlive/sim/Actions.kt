@@ -52,11 +52,22 @@ fun applyAction(
     }
 
     when (action) {
-        ActionType.FEED_MEAL -> {
+        ActionType.FEED_MEAL, ActionType.FEED_TREAT, ActionType.FEED_ODD -> {
             if (c.needs.hunger > tuning.mealRefusedAbove) return refuse(RefusalReason.FULL, tuning.mealRefusedMood)
-            c = c.withNeed(Need.HUNGER, c.needs.hunger + tuning.mealHunger)
-                .withNeed(Need.CLEAN, c.needs.clean + tuning.mealClean)
-            if (Illness.MAIGRICHON in c.illnesses) {
+            c = when (action) {
+                ActionType.FEED_MEAL -> c.withNeed(Need.HUNGER, c.needs.hunger + tuning.mealHunger)
+                    .withNeed(Need.CLEAN, c.needs.clean + tuning.mealClean)
+                ActionType.FEED_TREAT -> {
+                    val mood = if (countRecent(ActionType.FEED_TREAT) < tuning.treatMoodPerHour) tuning.treatMood else 0.0
+                    c.withNeed(Need.HUNGER, c.needs.hunger + tuning.treatHunger)
+                        .withNeed(Need.MOOD, c.needs.mood + mood)
+                        .withNeed(Need.CLEAN, c.needs.clean + tuning.treatClean)
+                }
+                else -> c.withNeed(Need.HUNGER, c.needs.hunger + tuning.oddHunger)
+                    .withNeed(Need.MOOD, c.needs.mood + tuning.oddMood)
+            }
+            // Seuls les vrais repas comptent pour guérir de Maigrichon.
+            if (action == ActionType.FEED_MEAL && Illness.MAIGRICHON in c.illnesses) {
                 val meals = (c.cureProgress[Illness.MAIGRICHON] ?: 0) + 1
                 c = if (meals >= tuning.maigrichonCureMeals) {
                     events += IllnessCured(now, Illness.MAIGRICHON)
@@ -107,3 +118,12 @@ private fun done(
 }
 
 private fun Creature.withNeed(need: Need, value: Double): Creature = copy(needs = needs.with(need, value.coerceIn(0.0, 100.0)))
+
+/**
+ * Choisir un œuf : fixe l'espèce, l'éclosion est prévue 30 min plus tard.
+ * Seulement pour un œuf dont l'espèce n'est pas encore choisie ; sinon rien ne change.
+ */
+fun chooseEgg(state: Creature, lineage: Lineage, at: Instant, tuning: Tuning = Tuning.DEFAULT): Creature {
+    if (state.phase != Phase.EGG || state.lineage != null) return state
+    return state.copy(lineage = lineage, hatchAt = at.plus(tuning.hatchDelay), lastUpdate = maxOf(at, state.lastUpdate))
+}

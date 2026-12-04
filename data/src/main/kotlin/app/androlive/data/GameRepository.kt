@@ -1,20 +1,23 @@
 package app.androlive.data
 
 import androidx.room.withTransaction
+import app.androlive.sim.absenceJournal
 import app.androlive.sim.ActionType
+import app.androlive.sim.applyAction
+import app.androlive.sim.chooseEgg as chooseEggIn
 import app.androlive.sim.Creature
 import app.androlive.sim.DayClosed
+import app.androlive.sim.Evolved
 import app.androlive.sim.Form
+import app.androlive.sim.Hatched
 import app.androlive.sim.Household
 import app.androlive.sim.Lineage
 import app.androlive.sim.Needs
 import app.androlive.sim.Phase
 import app.androlive.sim.Role
 import app.androlive.sim.SimEvent
-import app.androlive.sim.Tuning
-import app.androlive.sim.absenceJournal
-import app.androlive.sim.applyAction
 import app.androlive.sim.simulateHousehold
+import app.androlive.sim.Tuning
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -37,6 +40,7 @@ class GameRepository(
     private val creatures = db.creatureDao()
     private val careEvents = db.careEventDao()
     private val summaries = db.dailySummaryDao()
+    private val codex = db.codexDao()
 
     /**
      * Fait avancer le foyer actif jusqu'à [now] et sauvegarde le résultat.
@@ -55,6 +59,7 @@ class GameRepository(
      * à partir des événements survenus depuis qu'il a quitté l'écran.
      */
     suspend fun welcome(now: Instant): Welcome = db.withTransaction {
+        if (households.current() == null) createEgg(now)
         val household = advance(now)
         val entity = households.current()
         val since = entity?.lastSeenAt?.let(Instant::ofEpochMilli)
@@ -93,6 +98,44 @@ class GameRepository(
         updated to result.events
     }
 
+    /** Premier lancement (et, plus tard, après une tombe) : un foyer avec un œuf à choisir. */
+    private suspend fun createEgg(now: Instant) {
+        val householdId = households.insert(HouseholdEntity(createdAt = now.toEpochMilli(), lastSeenAt = null))
+        creatures.insert(
+            Creature(
+                id = 0,
+                householdId = householdId,
+                role = Role.PRINCIPAL,
+                parentIds = emptyList(),
+                generation = 1,
+                name = "",
+                lineage = null,
+                phase = Phase.EGG,
+                bornAt = null,
+                lastUpdate = now,
+                needs = Needs.FULL,
+                asleep = false,
+                sleepUntil = null,
+                sleepKind = null,
+                distress = 0.0,
+            ).toEntity(),
+        )
+    }
+
+    /** Le joueur choisit un des 3 œufs : l'éclosion est prévue 30 min plus tard. */
+    suspend fun chooseEgg(lineage: Lineage, now: Instant): Household? = db.withTransaction {
+        val household = advance(now) ?: return@withTransaction null
+        val egg = household.members[Role.PRINCIPAL] ?: return@withTransaction household
+        val chosen = chooseEggIn(egg, lineage, now, tuning)
+        creatures.update(listOf(chosen.toEntity()))
+        household.copy(members = household.members + (egg.role to chosen))
+    }
+
+    /** Le nom donné à l'éclosion. */
+    suspend fun rename(creatureId: Long, name: String) {
+        creatures.rename(creatureId, name.trim())
+    }
+
     /**
      * Debug : crée un foyer avec un bébé déjà éclos.
      * L'écran des 3 œufs et l'éclosion arrivent à l'étape 4.
@@ -108,6 +151,7 @@ class GameRepository(
                     parentIds = emptyList(),
                     generation = 1,
                     name = lineage.name.lowercase().replaceFirstChar { it.uppercase() },
+                    // Le nom vient de l'espèce : en debug, pas d'écran de nom.
                     lineage = lineage,
                     phase = Phase.BABY,
                     form = Form.of(lineage, Form.Stage.BABY),
@@ -123,10 +167,13 @@ class GameRepository(
             )
         }
 
-    /** Debug : efface tout. */
+    /** Debug : efface la partie (le carnet, partagé entre les vies, reste). */
     suspend fun resetAll() {
         households.deleteAll()
     }
+
+    /** Formes découvertes (carnet d'évolution). */
+    suspend fun codex(): List<CodexEntity> = codex.all()
 
     /** Derniers événements bruts d'une créature, du plus récent au plus ancien (écran de debug). */
     suspend fun recentEvents(creatureId: Long, limit: Int = 20): List<CareEventEntity> =
@@ -147,6 +194,14 @@ class GameRepository(
         creatures.update(household.members.values.map { it.toEntity() })
         for ((creatureId, list) in events) {
             careEvents.insertAll(list.filter { it !is DayClosed }.map { it.toEntity(creatureId) })
+            for (e in list) {
+                val form = when (e) {
+                    is Hatched -> Form.of(e.lineage, Form.Stage.BABY)
+                    is Evolved -> e.to
+                    else -> null
+                } ?: continue
+                codex.discover(CodexEntity(form.name, form.lineage.name, e.at.toEpochMilli()))
+            }
             for (closed in list.filterIsInstance<DayClosed>()) {
                 val day = closed.day.toString()
                 summaries.insertIfAbsent(DailySummaryEntity(creatureId = creatureId, day = day))

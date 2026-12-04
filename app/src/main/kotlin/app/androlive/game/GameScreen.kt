@@ -20,14 +20,15 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,6 +53,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import app.androlive.sim.ActionType
 import app.androlive.sim.Creature
 import app.androlive.sim.Lineage
 import app.androlive.sim.Need
@@ -94,19 +96,16 @@ fun GameScreen(vm: GameViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val creature = state.creature
-        if (state.loaded && creature == null) {
-            Text("Personne à la maison.", style = MaterialTheme.typography.titleMedium)
-            Text("L'écran des œufs arrive à l'étape 4. En attendant :")
-            Button(onClick = { vm.debugCreate() }) { Text("Faire apparaître un bébé Plumo") }
-        }
-
         state.journal?.let { lines -> JournalCard(lines, onDismiss = vm::dismissJournal) }
 
-        if (creature != null && creature.phase == Phase.DEAD) {
+        if (creature != null && creature.phase == Phase.EGG) {
+            if (creature.lineage == null) EggChoice(onChoose = vm::chooseEgg) else EggWaiting(creature, state.now)
+        } else if (creature != null && creature.phase == Phase.DEAD) {
             Text(deathLine(creature), style = MaterialTheme.typography.titleMedium)
             Text("La tombe et le nouvel œuf arrivent à l'étape 6. En attendant, le debug permet de recommencer.")
         } else if (creature != null) {
             NotificationPermission()
+            if (creature.name.isBlank()) NameDialog(onName = vm::name)
             Text(creature.name, style = MaterialTheme.typography.headlineSmall)
             Text(
                 "${creature.form?.displayName ?: creature.lineage?.name.orEmpty()} · ${ageDays(creature)} j",
@@ -131,9 +130,19 @@ fun GameScreen(vm: GameViewModel) {
             state.message?.let { msg ->
                 Text(msg, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
             }
+            var feeding by rememberSaveable { mutableStateOf(false) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { vm.dismissMessage(); vm.feed() }) { Text("Nourrir") }
+                Button(onClick = { vm.dismissMessage(); feeding = !feeding }) { Text("Nourrir") }
                 Button(onClick = { vm.dismissMessage(); vm.wash() }) { Text("Laver") }
+            }
+            if (feeding) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FOODS.forEach { (action, label) ->
+                        OutlinedButton(onClick = { feeding = false; vm.feed(action) }) {
+                            Text(if (action == ActionType.FEED_ODD) oddFoodLabel(creature.lineage) else label)
+                        }
+                    }
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { vm.dismissMessage(); vm.play() }) { Text("Jouer") }
@@ -158,32 +167,43 @@ private fun JournalCard(lines: List<String>, onDismiss: () -> Unit) {
     }
 }
 
-/** Placeholder de l'étape 2 : un rond coloré et un émoji. Le vrai dessin viendra en V4. */
 @Composable
 private fun CreaturePlaceholder(c: Creature, onPet: () -> Unit) {
-    val (emoji, color) = when (c.lineage) {
-        Lineage.BULBE -> "🫧" to Color(0xFF8EC9E8)
-        Lineage.PLUMO -> "🐤" to Color(0xFFF6D776)
-        Lineage.MOTTE -> "🪨" to Color(0xFFB59B7C)
-        else -> "🥚" to Color(0xFFDDDDDD)
-    }
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        // Détresse 24 : la créature pâlit.
-        val pale = c.distress >= 24.0
-        Box(
-            modifier = Modifier
-                .size(160.dp)
-                .clip(CircleShape)
-                .background(if (pale) color.copy(alpha = 0.35f) else color)
-                .clickable(onClick = onPet),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(emoji, fontSize = 72.sp)
-        }
+        CreatureArt(c, Modifier.size(200.dp).clickable(onClick = onPet))
         if (c.asleep) {
             Text("Zzz", fontSize = 28.sp, modifier = Modifier.align(Alignment.TopEnd).padding(end = 48.dp))
         }
     }
+}
+
+private val FOODS = listOf(ActionType.FEED_MEAL to "Repas", ActionType.FEED_TREAT to "Friandise", ActionType.FEED_ODD to "")
+
+/** L'aliment bizarre propre à chaque espèce. */
+private fun oddFoodLabel(lineage: Lineage?): String = when (lineage) {
+    Lineage.BULBE -> "Plancton en poudre"
+    Lineage.PLUMO -> "Miette d'origine contrôlée"
+    Lineage.MOTTE -> "Un caillou"
+    else -> "Truc bizarre"
+}
+
+/** À l'éclosion, le joueur donne un nom. */
+@Composable
+private fun NameDialog(onName: (String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text("Il est sorti de l'œuf") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("A regardé autour. N'a pas été impressionné. Comment s'appelle-t-il ?")
+                OutlinedTextField(value = name, onValueChange = { name = it.take(20) }, singleLine = true)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onName(name) }, enabled = name.isNotBlank()) { Text("C'est son nom") }
+        },
+    )
 }
 
 /** Jauge en paliers : on montre le palier, pas le chiffre (le chiffre est dans le debug). */
@@ -267,7 +287,8 @@ private fun DebugPanel(state: GameUiState, vm: GameViewModel) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = vm::debugReset) { Text("Tout effacer") }
     }
-    if (state.creature == null || state.creature.phase == Phase.DEAD) {
+    if (state.creature == null || state.creature.phase == Phase.DEAD || state.creature.phase == Phase.EGG) {
+        Text("Bébé éclos tout de suite :", style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(Lineage.BULBE, Lineage.PLUMO, Lineage.MOTTE).forEach { l ->
                 OutlinedButton(onClick = { vm.debugReset(); vm.debugCreate(l) }) { Text(l.name.lowercase()) }

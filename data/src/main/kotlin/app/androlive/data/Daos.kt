@@ -27,6 +27,9 @@ interface CreatureDao {
     @Insert
     suspend fun insert(creature: CreatureEntity): Long
 
+    @Query("UPDATE creature SET name = :name WHERE id = :id")
+    suspend fun rename(id: Long, name: String)
+
     @Update
     suspend fun update(creatures: List<CreatureEntity>)
 
@@ -73,4 +76,13 @@ interface DailySummaryDao {
 
     @Query("SELECT * FROM daily_summary WHERE creatureId = :creatureId ORDER BY day DESC LIMIT :limit")
     suspend fun recent(creatureId: Long, limit: Int): List<DailySummaryEntity>
+}
+
+@Dao
+interface CodexDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun discover(entry: CodexEntity)
+
+    @Query("SELECT * FROM codex ORDER BY discoveredAt")
+    suspend fun all(): List<CodexEntity>
 }
