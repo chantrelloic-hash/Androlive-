@@ -27,6 +27,9 @@ enum class Trait(val dark: Boolean = false, val inMvp: Boolean = true) {
     SURVIVANT(dark = true),
     ASCETE(inMvp = false),
     LEVE_TOT(inMvp = false),
+    /** V1.3 : déclenchés au départ d'un colocataire, pas par le bilan du jour. */
+    HOSPITALIER,
+    TERRITORIAL(dark = true),
     ;
 
     val opposite: Trait?
@@ -37,6 +40,8 @@ enum class Trait(val dark: Boolean = false, val inMvp: Boolean = true) {
             ASCETE -> GOURMAND
             COUCHE_TARD -> LEVE_TOT
             LEVE_TOT -> COUCHE_TARD
+            HOSPITALIER -> TERRITORIAL
+            TERRITORIAL -> HOSPITALIER
             else -> null
         }
 }
@@ -87,7 +92,8 @@ private fun dayMatches(c: Creature, trait: Trait, d: CareStats, tuning: Tuning):
     Trait.SAUVAGE -> d.totalActions < countThreshold(c, trait, tuning.sauvageInteractions, tuning)
     Trait.FAROUCHE -> d.totalActions == 0
     Trait.RANCUNIER -> (d.habits[Habit.IGNORED_REMINDER] ?: 0) > 0
-    Trait.SURVIVANT -> true
+    // Les visites sont rares : ces traits ne se perdent pas faute de jours ressemblants.
+    Trait.SURVIVANT, Trait.HOSPITALIER, Trait.TERRITORIAL -> true
     Trait.ASCETE, Trait.LEVE_TOT -> false
 }
 
@@ -106,7 +112,8 @@ private fun gained(c: Creature, trait: Trait, days: List<CareStats>, tuning: Tun
         Trait.MANIAQUE -> window.sumOf { it.habits[Habit.WASH_WHEN_CLEAN] ?: 0 } >=
             countThreshold(c, trait, tuning.maniaqueWashes, tuning)
         // Déclenchés sur le moment, pas par le bilan du jour.
-        Trait.FAROUCHE, Trait.RANCUNIER, Trait.SURVIVANT, Trait.ASCETE, Trait.LEVE_TOT -> false
+        Trait.FAROUCHE, Trait.RANCUNIER, Trait.SURVIVANT, Trait.ASCETE, Trait.LEVE_TOT,
+        Trait.HOSPITALIER, Trait.TERRITORIAL -> false
     }
 }
 

@@ -144,6 +144,23 @@ data class Tuning(
     val stealAmount: Double = 10.0,
     /** Effet d'un trait de famille (cicatrice du parent) : part de l'effet normal. */
     val familyTraitShare: Double = 0.5,
+    // ---- Colocataires (V1.3) ----
+    val guestGapMin: Duration = Duration.ofDays(7),
+    val guestGapMax: Duration = Duration.ofDays(14),
+    val guestStayMin: Duration = Duration.ofDays(1),
+    val guestStayMax: Duration = Duration.ofDays(3),
+    /** Hospitalier : les visiteurs restent un jour de plus. */
+    val hospitalierExtraStay: Duration = Duration.ofDays(1),
+    val lodgerHungerPerHour: Double = 100.0 / 24,
+    val lodgerMoodPerHour: Double = 100.0 / 48,
+    /** Humeur au départ pour laisser un objet. */
+    val lodgerHappyAt: Double = 50.0,
+    val lodgerMealHunger: Double = 40.0,
+    val lodgerTreatHunger: Double = 15.0,
+    val lodgerTreatMood: Double = 10.0,
+    val lodgerPlayMood: Double = 20.0,
+    /** Visiteurs nourris (Hospitalier) ou ignorés (Territorial) avant le trait, avant facteur. */
+    val lodgerTraitCount: Double = 3.0,
     // ---- Traits ----
     /** Facteur de seuil propre à chaque créature : entre 1 − x et 1 + x. */
     val traitJitter: Double = 0.2,

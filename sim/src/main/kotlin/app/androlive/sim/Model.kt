@@ -129,6 +129,11 @@ data class Creature(
     // ---- Lignée (V1.2) ----
     /** Cicatrice du parent, portée à moitié d'effet ; null pour un premier de lignée. */
     val familyTrait: Trait? = null,
+    // ---- Colocataires (V1.3) ----
+    /** Colocataires repartis après avoir été nourris au moins une fois (Hospitalier). */
+    val lodgersFed: Int = 0,
+    /** Colocataires repartis sans avoir rien mangé (Territorial). */
+    val lodgersIgnored: Int = 0,
 )
 
 /** Statistiques de soin sur une période. */
@@ -185,6 +190,10 @@ data class Household(
     val members: Map<Role, Creature>,
     /** Graine de la météo, tirée une fois à la création du foyer. */
     val weatherSeed: Long = 0L,
+    /** Colocataire de passage ; il ne compte pas parmi les membres. */
+    val lodger: Lodger? = null,
+    /** Prochaine visite ; null tant que personne n'est éclos. */
+    val nextGuestAt: Instant? = null,
 )
 
 data class SimResult(val state: Creature, val events: List<SimEvent>)

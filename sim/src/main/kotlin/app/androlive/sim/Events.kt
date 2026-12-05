@@ -61,6 +61,16 @@ data class EggLaid(override val at: Instant) : SimEvent
 /** Le parent est parti : l'enfant devient le principal du foyer. */
 data class ParentDeparted(override val at: Instant) : SimEvent
 
+// ---- Colocataires (V1.3) ----
+
+data class LodgerArrived(override val at: Instant, val kind: LodgerKind) : SimEvent
+
+/** [happy] : il laisse un objet ; sinon il repart furieux. */
+data class LodgerLeft(override val at: Instant, val kind: LodgerKind, val happy: Boolean) : SimEvent
+
+/** Territorial : le visiteur est chassé dès son arrivée, avec une scène absurde. */
+data class LodgerChased(override val at: Instant, val kind: LodgerKind) : SimEvent
+
 /** L'autre membre du foyer a chipé une part du repas. */
 data class FoodStolen(override val at: Instant) : SimEvent
 

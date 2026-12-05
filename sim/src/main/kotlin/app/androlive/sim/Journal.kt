@@ -34,6 +34,9 @@ private fun journalKey(e: SimEvent): Pair<Int, String>? = when (e) {
     is IllnessStarted -> 4 to "Illness:${e.illness}"
     is WeatherOddity -> 6 to "Oddity"
     is FoodStolen -> 6 to "FoodStolen"
+    is LodgerArrived -> 4 to "LodgerArrived"
+    is LodgerLeft -> 4 to "LodgerLeft"
+    is LodgerChased -> 4 to "LodgerChased"
     is FellAsleepAlone -> 7 to "FellAsleepAlone"
     is TierCrossed -> if (e.to == Tier.EMPTY) 8 to "Empty:${e.need}" else null
     else -> null

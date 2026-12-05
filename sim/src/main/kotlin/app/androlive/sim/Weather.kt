@@ -167,6 +167,9 @@ internal const val FLEE_ROLL = 13L
 internal const val INHERIT_ROLL = 14L
 internal const val CONTAGION_ROLL = 15L
 internal const val WAKE_ROLL = 16L
+internal const val GUEST_DELAY = 17L
+internal const val GUEST_KIND = 18L
+internal const val GUEST_STAY = 19L
 
 /** Nombre pseudo-aléatoire dans [0, 1), toujours le même pour la même graine et les mêmes clés. */
 internal fun unit(seed: Long, vararg keys: Long): Double {
