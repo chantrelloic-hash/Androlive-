@@ -111,6 +111,15 @@ fun GameScreen(vm: GameViewModel) {
     ) {
         val creature = state.creature
         val ambience = Ambience(localHour(state.now), state.weather)
+        var page by rememberSaveable { mutableStateOf(Page.GAME) }
+        when (page) {
+            Page.CODEX -> { CodexPage(state.codex, onBack = { page = Page.GAME }); return@Column }
+            Page.FAMILY -> {
+                FamilyPage(state.cemetery + listOfNotNull(creature?.takeIf { it.phase != Phase.DEAD }), onBack = { page = Page.GAME })
+                return@Column
+            }
+            Page.GAME -> Unit
+        }
         state.journal?.let { lines -> JournalCard(lines, onDismiss = vm::dismissJournal) }
 
         if (creature != null && creature.phase == Phase.EGG) {
@@ -123,6 +132,12 @@ fun GameScreen(vm: GameViewModel) {
             Living(creature, state, ambience, vm)
         }
 
+        if (state.loaded) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { page = Page.CODEX }) { Text("Carnet (${state.codex.size}/18)") }
+                OutlinedButton(onClick = { page = Page.FAMILY }) { Text("La lignée") }
+            }
+        }
         if (state.loaded) MorePanel(state, vm)
     }
 }
