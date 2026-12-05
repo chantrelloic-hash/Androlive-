@@ -93,6 +93,30 @@ internal fun DrawScope.drawEffects(look: Look, pose: Pose, a: Anchors) {
                 drawPath(sparklePath(x, a.head.y - 4f - k * 8f, 2f), Color(0xFFFFD23F), alpha = 1f - k)
             }
         }
+        Reaction.POKE -> {
+            // « ! » au-dessus de la tête.
+            val x = a.head.x + r * 0.8f
+            val y = a.head.y - r * 0.9f - p * 3f
+            val alpha = (1f - p).coerceIn(0f, 1f)
+            line(Color(0xFFE0524A), Offset(x, y - 4f), Offset(x, y - 0.8f), 1.3f, alpha)
+            drawCircle(Color(0xFFE0524A), 0.75f, Offset(x, y + 1.2f), alpha = alpha)
+        }
+        Reaction.TICKLE -> repeat(4) { i ->
+            // Petits traits de rire qui fusent de chaque côté.
+            val side = if (i % 2 == 0) -1f else 1f
+            val k = ((p * 2f) - i * 0.2f) % 1f
+            if (k > 0f) {
+                val x = a.head.x + side * (r * 1.1f + k * 6f)
+                val y = a.head.y - 1f + (i / 2) * 4f - k * 3f
+                line(Color(0xFFFFB020), Offset(x, y), Offset(x + side * 2.2f, y - 1.2f), 0.9f, 1f - k)
+            }
+        }
+        Reaction.PURR -> repeat(2) { i ->
+            val k = (p + i * 0.5f) % 1f
+            val x = a.head.x + (if (i == 0) -1f else 1f) * r * 0.9f + sin(k * 6f) * 1.5f
+            val y = a.head.y - k * 14f
+            drawPath(heartPath(x, y, 1.8f), Color(0xFFFF5D7E), alpha = (1f - k) * 0.9f)
+        }
         Reaction.REFUSE -> {
             // Petit nuage d'agacement.
             val x = a.head.x + r * 0.9f

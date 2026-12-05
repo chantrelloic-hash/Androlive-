@@ -29,17 +29,42 @@ fun rememberAnimationClock(): State<Float> {
     return time
 }
 
+/**
+ * Le doigt du joueur sur la scène, en fraction de la scène (0 à 1) ; [stroking] quand il glisse
+ * (caresse). Lu seulement au dessin.
+ */
+data class Touch(val x: Float, val y: Float, val stroking: Boolean)
+
 /** La scène complète : décor, puis la créature animée posée sur le sol. */
 @Composable
-fun CreatureStage(look: Look, ambience: Ambience, cue: ReactionCue?, modifier: Modifier = Modifier) {
+fun CreatureStage(
+    look: Look,
+    ambience: Ambience,
+    cue: ReactionCue?,
+    modifier: Modifier = Modifier,
+    touch: State<Touch?>? = null,
+) {
     val clock = rememberAnimationClock()
     val startedAt = remember(cue?.id) { Snapshot.withoutReadObservation { clock.value } }
     Canvas(modifier) {
         val t = clock.value
         drawScene(ambience, t)
-        val pose = poseAt(t, look, cue?.reaction, t - startedAt)
+        val pose = followTouch(poseAt(t, look, cue?.reaction, t - startedAt), look, touch?.value)
         creatureBox { drawCreature(look, pose) }
     }
+}
+
+/** Le regard suit le doigt ; pendant une caresse, il ferme les yeux et se penche vers la main. */
+fun followTouch(pose: Pose, look: Look, touch: Touch?): Pose {
+    if (touch == null || look.asleep) return pose
+    val lx = ((touch.x - 0.5f) * 3f).coerceIn(-1f, 1f)
+    val ly = ((touch.y - 0.55f) * 3f).coerceIn(-1f, 1f)
+    if (touch.stroking && pose.reaction == null) {
+        val p = pose.t % Reaction.PURR.seconds / Reaction.PURR.seconds
+        val purr = poseAt(pose.t, look, Reaction.PURR, p * Reaction.PURR.seconds)
+        return purr.copy(tilt = purr.tilt + lx * 6f, lookX = lx, lookY = ly)
+    }
+    return pose.copy(lookX = lx, lookY = ly)
 }
 
 /** Œuf animé dans son décor. */

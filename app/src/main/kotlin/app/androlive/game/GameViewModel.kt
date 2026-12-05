@@ -27,6 +27,20 @@ import java.time.ZoneId
 import app.androlive.sim.Lineage
 import app.androlive.sim.Phase
 import app.androlive.sim.Role
+import app.androlive.sim.talk.ActionOutcome
+import app.androlive.sim.talk.MAX_HISTORY
+import app.androlive.sim.talk.MAX_SAID
+import app.androlive.sim.talk.Situation
+import app.androlive.sim.talk.TalkTurn
+import app.androlive.sim.talk.actionSituation
+import app.androlive.sim.talk.buildPrompt
+import app.androlive.sim.talk.fallbackSituation
+import app.androlive.sim.talk.parseIntent
+import app.androlive.sim.talk.writtenLine
+import app.androlive.talk.NanoState
+import app.androlive.talk.Spoken
+import app.androlive.talk.VoiceMode
+import app.androlive.talk.VoicePrefs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -62,6 +76,12 @@ data class GameUiState(
     val clockOffset: Duration = Duration.ZERO,
     /** Dernière réaction à jouer à l'écran (manger, se laver, refuser…). */
     val cue: ReactionCue? = null,
+    /** La conversation en cours (en mémoire seulement), la plus récente à la fin. */
+    val talk: List<TalkTurn> = emptyList(),
+    /** La créature « réfléchit » : l'IA prépare sa réponse. */
+    val thinking: Boolean = false,
+    /** D'où venait la dernière réplique, pour vérifier que l'IA marche. */
+    val lastSpoken: Spoken? = null,
     val debugEvents: List<CareEventEntity> = emptyList(),
     val debugSummaries: List<DailySummaryEntity> = emptyList(),
 )
@@ -78,6 +98,19 @@ class GameViewModel(private val app: AndroliveApp) : ViewModel() {
 
     val hemisphere: StateFlow<Hemisphere> =
         app.climateSettings.hemisphere.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Hemisphere.NORTH)
+
+    val voicePrefs: StateFlow<VoicePrefs> =
+        app.voiceSettings.prefs.stateIn(viewModelScope, SharingStarted.Eagerly, VoicePrefs())
+
+    private val _nano = MutableStateFlow<NanoState>(NanoState.Checking)
+    /** État de Gemini Nano sur ce téléphone, pour les réglages. */
+    val nano: StateFlow<NanoState> = _nano.asStateFlow()
+
+    /** Compteur des répliques écrites : fait tourner les variantes. */
+    private var lineSeed = 0
+
+    /** Instants des dernières pichenettes : trois d'affilée, il rit. */
+    private val pokes = ArrayDeque<Long>()
 
     /** Une seule écriture à la fois (le tick de 30 s et les boutons). */
     private val lock = Mutex()
@@ -173,18 +206,112 @@ class GameViewModel(private val app: AndroliveApp) : ViewModel() {
     }
 
     private fun act(action: ActionType) = launchLocked {
+        val outcome = actLocked(action) ?: return@launchLocked
+        val c = _state.value.creature ?: return@launchLocked
+        val line = outcome.second ?: writtenLine(c.lineage, c.phase, actionSituation(action), lineSeed++)
+        _state.update { it.copy(message = line) }
+    }
+
+    /**
+     * Applique l'action, joue la réaction ; rend le résultat et, en cas de refus, la phrase
+     * du moteur qui l'explique. À appeler sous le verrou.
+     */
+    private suspend fun actLocked(action: ActionType): Pair<ActionOutcome, String?>? {
         val role = _state.value.creature?.role
-        val (household, events) = repository.act(action, clock.now(), role) ?: return@launchLocked
+        val (household, events) = repository.act(action, clock.now(), role) ?: return null
         show(household)
         val refused = events.filterIsInstance<ActionRefused>().lastOrNull()
         val name = _state.value.creature?.name.orEmpty()
         val reaction = if (refused != null) Reaction.REFUSE else reactionTo(action)
+        _state.update { it.copy(cue = ReactionCue(reaction, (it.cue?.id ?: 0L) + 1)) }
+        return ActionOutcome(action, refused != null) to refused?.let { r -> refusalLine(r, name) }
+    }
+
+    // ---- Toucher et parler ----
+
+    /** Une pichenette sur la créature ; trois en moins de 1,5 s, il rit. Rien ne change dans le moteur. */
+    fun poke() {
+        val c = _state.value.creature ?: return
+        if (c.phase == Phase.EGG || c.phase == Phase.DEAD) return
+        val now = System.currentTimeMillis()
+        pokes.addLast(now)
+        while (pokes.isNotEmpty() && now - pokes.first() > 1_500) pokes.removeFirst()
+        val (reaction, situation) = when {
+            c.asleep -> null to Situation.ASLEEP
+            pokes.size >= 3 -> Reaction.TICKLE to Situation.TICKLE
+            else -> Reaction.POKE to Situation.POKE
+        }
+        if (reaction == Reaction.TICKLE) pokes.clear()
         _state.update {
             it.copy(
-                message = refused?.let { r -> refusalLine(r, name) },
-                cue = ReactionCue(reaction, (it.cue?.id ?: 0L) + 1),
+                message = writtenLine(c.lineage, c.phase, situation, lineSeed++),
+                cue = reaction?.let { r -> ReactionCue(r, (it.cue?.id ?: 0L) + 1) } ?: it.cue,
             )
         }
+    }
+
+    /**
+     * Le joueur écrit à la créature. Un ordre reconnu (« mange », « au bain ») passe par le moteur
+     * comme un bouton ; puis l'IA répond avec la voix de l'espèce, ou un texte écrit à défaut.
+     */
+    fun say(text: String) {
+        val said = text.trim().take(MAX_SAID)
+        if (said.isEmpty() || _state.value.thinking) return
+        viewModelScope.launch {
+            val intent = parseIntent(said)
+            val before = _state.value.creature ?: return@launch
+            _state.update { it.copy(talk = (it.talk + TalkTurn(true, said)).takeLast(MAX_HISTORY), message = null) }
+            if (before.phase == Phase.EGG || before.phase == Phase.DEAD) {
+                val line = if (before.phase == Phase.EGG) "L'œuf ne répond pas. C'est un œuf." else "Il n'y a plus personne pour répondre."
+                _state.update { it.copy(message = line) }
+                return@launch
+            }
+            val outcome = intent.action?.let { action -> lock.withLock { actLocked(action) } }
+            val c = _state.value.creature ?: return@launch
+            _state.update { it.copy(thinking = true) }
+            val history = _state.value.talk.dropLast(1)
+            val prompt = buildPrompt(
+                c,
+                said,
+                outcome?.first,
+                history,
+                traits = c.traits.map { traitLabel(it.trait) } + listOfNotNull(c.scar?.let(::traitLabel)),
+                weather = _state.value.weather?.let { w -> "${skyWords(w.sky)}, ${"%.0f".format(w.tempC)} °C" },
+            )
+            val spoken = app.talker.speak(voicePrefs.value, prompt, c.name) {
+                outcome?.second ?: writtenLine(c.lineage, c.phase, fallbackSituation(intent, outcome?.first, c), lineSeed++)
+            }
+            _state.update {
+                it.copy(
+                    thinking = false,
+                    message = spoken.text,
+                    lastSpoken = spoken,
+                    talk = (it.talk + TalkTurn(false, spoken.text)).takeLast(MAX_HISTORY),
+                )
+            }
+        }
+    }
+
+    // ---- Réglages de la voix ----
+
+    fun refreshNano() {
+        viewModelScope.launch { _nano.value = app.talker.nano.state() }
+    }
+
+    fun downloadNano() {
+        viewModelScope.launch { app.talker.nano.download().collect { _nano.value = it } }
+    }
+
+    fun setVoiceMode(mode: VoiceMode) {
+        viewModelScope.launch { app.voiceSettings.setMode(mode) }
+    }
+
+    fun setApiKey(key: String) {
+        viewModelScope.launch { app.voiceSettings.setApiKey(key) }
+    }
+
+    fun setHaptics(enabled: Boolean) {
+        viewModelScope.launch { app.voiceSettings.setHaptics(enabled) }
     }
 
     private suspend fun welcome() {

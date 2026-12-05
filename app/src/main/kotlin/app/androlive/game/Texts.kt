@@ -127,6 +127,16 @@ fun skyLabel(sky: Sky): String = when (sky) {
     Sky.SNOW -> "❄️ Neige"
 }
 
+/** Le temps en mots simples, pour l'IA. */
+fun skyWords(sky: Sky): String = when (sky) {
+    Sky.SUN -> "soleil"
+    Sky.CLOUDS -> "nuageux"
+    Sky.RAIN -> "pluie"
+    Sky.STORM -> "orage"
+    Sky.FOG -> "brouillard"
+    Sky.SNOW -> "neige"
+}
+
 fun seasonLabel(season: Season): String = when (season) {
     Season.WINTER -> "hiver"
     Season.SPRING -> "printemps"
