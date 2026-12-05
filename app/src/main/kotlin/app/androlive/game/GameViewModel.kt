@@ -16,6 +16,7 @@ import app.androlive.sim.ActionRefused
 import app.androlive.sim.ActionType
 import app.androlive.sim.Creature
 import app.androlive.sim.Hemisphere
+import app.androlive.sim.Form
 import app.androlive.sim.Household
 import app.androlive.sim.Weather
 import app.androlive.sim.newEggAt
@@ -47,7 +48,7 @@ data class GameUiState(
     val newEggAt: Instant? = null,
     val cemetery: List<Creature> = emptyList(),
     /** Formes déjà vues (carnet partagé entre les vies). */
-    val codex: Set<app.androlive.sim.Form> = emptySet(),
+    val codex: Set<Form> = emptySet(),
     /** Météo simulée du foyer, maintenant. */
     val weather: Weather? = null,
     val clockOffset: Duration = Duration.ZERO,
@@ -192,7 +193,7 @@ class GameViewModel(private val app: AndroliveApp) : ViewModel() {
                 weather = household?.let { h -> repository.weather(h, clock.now()) },
                 newEggAt = creature?.diedAt?.let { d -> newEggAt(d, ZoneId.systemDefault()) },
                 cemetery = repository.cemetery(),
-                codex = repository.codex().mapNotNull { e -> runCatching { app.androlive.sim.Form.valueOf(e.form) }.getOrNull() }.toSet(),
+                codex = repository.codex().mapNotNull { e -> runCatching { Form.valueOf(e.form) }.getOrNull() }.toSet(),
                 clockOffset = clock.offset,
                 debugEvents = events,
                 debugSummaries = summaries,
