@@ -3,6 +3,11 @@ package app.androlive.game
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import app.androlive.game.art.Ambience
+import app.androlive.game.art.GraveStage
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -30,14 +35,20 @@ private val HOUR = DateTimeFormatter.ofPattern("EEEE HH 'h'", Locale.FRANCE)
 
 /** L'écran de tombe : nom, forme, âge, épitaphe, stats ; puis l'œuf posé dessus au prochain 7 h. */
 @Composable
-fun GraveScreen(dead: Creature, newEggAt: Instant?, now: Instant?, onTakeEgg: () -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
+fun GraveScreen(dead: Creature, newEggAt: Instant?, now: Instant?, ambience: Ambience, onTakeEgg: () -> Unit) {
+    val ready = newEggAt != null && now != null && !now.isBefore(newEggAt)
+    GraveStage(
+        dead.lineage,
+        ambience,
+        withEgg = ready,
+        modifier = Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(28.dp)),
+    )
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
         Column(
             Modifier.fillMaxWidth().padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("🪦", style = MaterialTheme.typography.displayMedium)
             Text(dead.name.ifBlank { "Sans nom" }, style = MaterialTheme.typography.headlineSmall)
             Text(
                 "${dead.form?.displayName ?: dead.lineage?.name.orEmpty()} · ${ageDays(dead)} jours · génération ${dead.generation}",
@@ -48,7 +59,6 @@ fun GraveScreen(dead: Creature, newEggAt: Instant?, now: Instant?, onTakeEgg: ()
             graveStats(dead).forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
     }
-    val ready = newEggAt != null && now != null && !now.isBefore(newEggAt)
     if (ready) {
         Text("Ce matin, un œuf est apparu sur la tombe.", style = MaterialTheme.typography.titleMedium)
         Text("Il porte ${souvenirLabel(souvenirFor(dead))}.", style = MaterialTheme.typography.bodyMedium)
@@ -74,7 +84,7 @@ fun Cemetery(graves: List<Creature>) {
     graves.forEach { g ->
         Column(Modifier.padding(vertical = 4.dp)) {
             Text(
-                "🪦 ${g.name.ifBlank { "Sans nom" }} · ${g.form?.displayName ?: g.lineage?.name.orEmpty()} · ${ageDays(g)} j",
+                "${g.name.ifBlank { "Sans nom" }} · ${g.form?.displayName ?: g.lineage?.name.orEmpty()} · ${ageDays(g)} j",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text(epitaph(g), style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic)

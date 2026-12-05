@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +26,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -45,6 +48,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -53,6 +58,11 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import app.androlive.game.art.Ambience
+import app.androlive.game.art.CreatureStage
+import app.androlive.game.art.Glyph
+import app.androlive.game.art.GlyphIcon
+import app.androlive.game.art.lookOf
 import app.androlive.sim.ActionType
 import app.androlive.sim.Creature
 import app.androlive.sim.Hemisphere
@@ -93,140 +103,186 @@ fun GameScreen(vm: GameViewModel) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val creature = state.creature
+        val ambience = Ambience(localHour(state.now), state.weather)
         state.journal?.let { lines -> JournalCard(lines, onDismiss = vm::dismissJournal) }
 
         if (creature != null && creature.phase == Phase.EGG) {
-            if (creature.lineage == null) EggChoice(onChoose = vm::chooseEgg) else EggWaiting(creature, state.now)
+            if (creature.lineage == null) EggChoice(onChoose = vm::chooseEgg) else EggWaiting(creature, state.now, ambience)
         } else if (creature != null && creature.phase == Phase.DEAD) {
-            GraveScreen(creature, state.newEggAt, state.now, onTakeEgg = vm::takeEgg)
+            GraveScreen(creature, state.newEggAt, state.now, ambience, onTakeEgg = vm::takeEgg)
         } else if (creature != null) {
             NotificationPermission()
             if (creature.name.isBlank()) NameDialog(onName = vm::name)
-            state.weather?.let { WeatherCard(it) }
-            Text(creature.name, style = MaterialTheme.typography.headlineSmall)
-            Text(
-                "${creature.form?.displayName ?: creature.lineage?.name.orEmpty()} · ${ageDays(creature)} j",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            CreaturePlaceholder(creature, state.weather, onPet = { vm.dismissMessage(); vm.pet() })
-            creature.heirloom?.let {
-                Text("Il garde ${souvenirLabel(it)}, trouvé sur une tombe.", style = MaterialTheme.typography.bodySmall)
-            }
-            if (creature.traits.isNotEmpty() || creature.scar != null) {
-                Text(
-                    (creature.traits.map { traitLabel(it.trait) } +
-                        listOfNotNull(creature.scar?.let { "cicatrice : ${traitLabel(it)}" })).joinToString(" · "),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontStyle = FontStyle.Italic,
-                )
-            }
-            if (creature.illnesses.isNotEmpty()) {
-                Text(
-                    creature.illnesses.keys.joinToString(" · ") { illnessLabel(it) },
-                    color = Color(0xFF4E8A3A),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            if (creature.distress >= 48.0) {
-                Text(
-                    "Testament : « Je lègue mon caillou au caillou. »",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontStyle = FontStyle.Italic,
-                )
-            }
-            Need.entries.forEach { Gauge(it, creature.needs[it]) }
-            state.message?.let { msg ->
-                Text(msg, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
-            }
-            var feeding by rememberSaveable { mutableStateOf(false) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { vm.dismissMessage(); feeding = !feeding }) { Text("Nourrir") }
-                Button(onClick = { vm.dismissMessage(); vm.wash() }) { Text("Laver") }
-            }
-            if (feeding) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FOODS.forEach { (action, label) ->
-                        OutlinedButton(onClick = { feeding = false; vm.feed(action) }) {
-                            Text(if (action == ActionType.FEED_ODD) oddFoodLabel(creature.lineage) else label)
-                        }
-                    }
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { vm.dismissMessage(); vm.play() }) { Text("Jouer") }
-                Button(onClick = { vm.dismissMessage(); vm.bed() }, enabled = !creature.asleep) { Text("Coucher") }
-                // Toujours proposé : soigner sans raison est une réaction, pas une erreur.
-                OutlinedButton(onClick = { vm.dismissMessage(); vm.heal() }) { Text("Soigner") }
-            }
-            Text("Touche-le pour le caresser.", style = MaterialTheme.typography.bodySmall)
+            Living(creature, state, ambience, vm)
         }
 
-        if (state.loaded) Cemetery(state.cemetery)
-        if (state.loaded) ReminderSettingsPanel(vm)
-        if (state.loaded) ClimatePanel(vm)
-        if (state.loaded) DebugPanel(state, vm)
+        if (state.loaded) MorePanel(state, vm)
     }
 }
 
 @Composable
+private fun Living(creature: Creature, state: GameUiState, ambience: Ambience, vm: GameViewModel) {
+    val look = lookOf(creature, state.weather)
+    // Nom et forme au-dessus de la scène.
+    Row(verticalAlignment = Alignment.Bottom) {
+        Text(
+            creature.name.ifBlank { "…" },
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            "${creature.form?.displayName ?: creature.lineage?.name.orEmpty()} · ${ageDays(creature)} j",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    // La scène : décor, météo, créature. La toucher la caresse.
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(340.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .clickable { vm.dismissMessage(); vm.pet() },
+    ) {
+        CreatureStage(look, ambience, state.cue, Modifier.fillMaxSize())
+        state.weather?.let { w ->
+            Pill(
+                "${skyLabel(w.sky)} · ${"%.0f".format(Locale.FRANCE, w.tempC)} °C",
+                Modifier.align(Alignment.TopStart).padding(12.dp),
+            )
+        }
+        state.message?.let { msg ->
+            SpeechBubble(msg, Modifier.align(Alignment.TopEnd).padding(top = 48.dp, end = 12.dp, start = 64.dp))
+        }
+    }
+    state.weather?.oddity?.let {
+        Text(oddityLabel(it), style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic)
+    }
+    StatusLines(creature)
+
+    // Jauges en 2 × 2.
+    val tiers = Need.entries.map { it to Tuning.DEFAULT.tierOf(creature.needs[it]) }
+    tiers.chunked(2).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { (need, tier) -> NeedChip(need, tier, Modifier.weight(1f)) }
+        }
+    }
+
+    // Barre d'actions.
+    var feeding by rememberSaveable { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        ActionButton("Nourrir", Glyph.BOWL, Color(0xFFE59A3C), { vm.dismissMessage(); feeding = !feeding }, selected = feeding)
+        ActionButton("Laver", Glyph.SOAP, Color(0xFF4FA7E0), { vm.dismissMessage(); feeding = false; vm.wash() })
+        ActionButton("Jouer", Glyph.BALL, Color(0xFFF0607E), { vm.dismissMessage(); feeding = false; vm.play() })
+        ActionButton("Coucher", Glyph.MOON, Color(0xFF6A6FC8), { vm.dismissMessage(); feeding = false; vm.bed() }, enabled = !creature.asleep)
+        // Toujours proposé : soigner sans raison est une réaction, pas une erreur.
+        ActionButton("Soigner", Glyph.CROSS, Color(0xFF3FAE8A), { vm.dismissMessage(); feeding = false; vm.heal() })
+    }
+    AnimatedVisibility(feeding) {
+        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 1.dp) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                FOODS.forEach { (action, label, glyph) ->
+                    ActionButton(
+                        if (action == ActionType.FEED_ODD) oddFoodLabel(creature.lineage) else label,
+                        glyph,
+                        Color(0xFFE59A3C),
+                        { feeding = false; vm.feed(action) },
+                        modifier = Modifier.width(104.dp),
+                    )
+                }
+            }
+        }
+    }
+    Text(
+        "Touche-le pour le caresser.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth(),
+        textAlign = TextAlign.Center,
+    )
+}
+
+/** Traits, cicatrice, maladies, souvenir, testament : ce qui se lit plutôt que se voit. */
+@Composable
+private fun StatusLines(creature: Creature) {
+    creature.heirloom?.let {
+        Text("Il garde ${souvenirLabel(it)}, trouvé sur une tombe.", style = MaterialTheme.typography.bodySmall)
+    }
+    if (creature.traits.isNotEmpty() || creature.scar != null) {
+        Text(
+            (creature.traits.map { traitLabel(it.trait) } +
+                listOfNotNull(creature.scar?.let { "cicatrice : ${traitLabel(it)}" })).joinToString(" · "),
+            style = MaterialTheme.typography.bodyMedium,
+            fontStyle = FontStyle.Italic,
+        )
+    }
+    if (creature.illnesses.isNotEmpty()) {
+        Text(
+            creature.illnesses.keys.joinToString(" · ") { illnessLabel(it) },
+            color = Color(0xFF4E8A3A),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+    if (creature.distress >= 48.0) {
+        Text(
+            "Testament : « Je lègue mon caillou au caillou. »",
+            style = MaterialTheme.typography.bodyMedium,
+            fontStyle = FontStyle.Italic,
+        )
+    }
+}
+
+/** Réglages, cimetière et debug, repliés sous la partie. */
+@Composable
+private fun MorePanel(state: GameUiState, vm: GameViewModel) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    HorizontalDivider()
+    TextButton(onClick = { open = !open }) {
+        GlyphIcon(Glyph.GEAR, MaterialTheme.colorScheme.primary, size = 18.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(if (open) "Masquer les réglages" else "Réglages, cimetière, debug")
+    }
+    if (!open) return
+    Cemetery(state.cemetery)
+    ReminderSettingsPanel(vm)
+    ClimatePanel(vm)
+    DebugPanel(state, vm)
+}
+
+@Composable
 private fun JournalCard(lines: List<String>, onDismiss: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Pendant ton absence", style = MaterialTheme.typography.titleMedium)
-            lines.forEach { Text("• $it") }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        shape = RoundedCornerShape(24.dp),
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Pendant ton absence", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            lines.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
             TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("OK") }
         }
     }
 }
 
-@Composable
-private fun CreaturePlaceholder(c: Creature, weather: Weather?, onPet: () -> Unit) {
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        CreatureArt(c, Modifier.size(200.dp).clickable(onClick = onPet))
-        if (c.asleep) {
-            Text("Zzz", fontSize = 28.sp, modifier = Modifier.align(Alignment.TopEnd).padding(end = 48.dp))
-        }
-        // Accessoires selon la météo : écharpe au froid, parapluie sous la pluie, éventail en canicule.
-        val accessories = buildList {
-            if (weather != null && weather.tempC < Tuning.DEFAULT.coldBelowC) add("🧣")
-            if (weather != null && weather.isWet) add("☂️")
-            if (weather != null && weather.tempC > Tuning.DEFAULT.heatAboveC) add("🪭")
-            if (Illness.RHUME in c.illnesses) add("🤧")
-            if (Illness.COUP_DE_CHALEUR in c.illnesses) add("🥵")
-        }
-        if (accessories.isNotEmpty()) {
-            Text(
-                accessories.joinToString(" "),
-                fontSize = 28.sp,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 40.dp),
-            )
-        }
-    }
+/** Heure locale du jeu (décalage de debug compris), de 0 à 24. */
+private fun localHour(now: Instant?): Float {
+    val t = (now ?: Instant.now()).atZone(ZoneId.systemDefault()).toLocalTime()
+    return t.hour + t.minute / 60f
 }
 
-/** Fenêtre météo : temps, température, saison, et le phénomène absurde du moment. */
-@Composable
-private fun WeatherCard(w: Weather) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-            Text(
-                "${skyLabel(w.sky)} · ${"%.0f".format(Locale.FRANCE, w.tempC)} °C · ${seasonLabel(w.season)}",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            w.oddity?.let {
-                Text(oddityLabel(it), style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic)
-            }
-        }
-    }
-}
-
-private val FOODS = listOf(ActionType.FEED_MEAL to "Repas", ActionType.FEED_TREAT to "Friandise", ActionType.FEED_ODD to "")
+private val FOODS = listOf(
+    Triple(ActionType.FEED_MEAL, "Repas", Glyph.BOWL),
+    Triple(ActionType.FEED_TREAT, "Friandise", Glyph.CANDY),
+    Triple(ActionType.FEED_ODD, "", Glyph.ODD),
+)
 
 /** L'aliment bizarre propre à chaque espèce. */
 private fun oddFoodLabel(lineage: Lineage?): String = when (lineage) {
@@ -253,39 +309,6 @@ private fun NameDialog(onName: (String) -> Unit) {
             TextButton(onClick = { onName(name) }, enabled = name.isNotBlank()) { Text("C'est son nom") }
         },
     )
-}
-
-/** Jauge en paliers : on montre le palier, pas le chiffre (le chiffre est dans le debug). */
-@Composable
-private fun Gauge(need: Need, value: Double) {
-    val tier = Tuning.DEFAULT.tierOf(value)
-    val filled = when (tier) {
-        Tier.GOOD -> 4
-        Tier.OK -> 3
-        Tier.URGENT -> 2
-        Tier.EMPTY -> 1
-    }
-    val color = when (tier) {
-        Tier.GOOD -> Color(0xFF5BAE5B)
-        Tier.OK -> Color(0xFFE0B341)
-        Tier.URGENT -> Color(0xFFE07B39)
-        Tier.EMPTY -> Color(0xFFC94040)
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(needLabel(need), modifier = Modifier.width(80.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            repeat(4) { i ->
-                Box(
-                    Modifier
-                        .size(width = 36.dp, height = 14.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(if (i < filled) color else Color(0x22000000)),
-                )
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        Text(tierLabel(tier), style = MaterialTheme.typography.bodySmall)
-    }
 }
 
 @Composable
