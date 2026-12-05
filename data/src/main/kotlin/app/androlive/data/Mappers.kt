@@ -5,6 +5,9 @@ import app.androlive.sim.ActionRecord
 import app.androlive.sim.ActionRefused
 import app.androlive.sim.ActionType
 import app.androlive.sim.BecameElder
+import app.androlive.sim.EggLaid
+import app.androlive.sim.FoodStolen
+import app.androlive.sim.ParentDeparted
 import app.androlive.sim.CareStats
 import app.androlive.sim.Creature
 import app.androlive.sim.DayClosed
@@ -81,6 +84,7 @@ internal fun CreatureEntity.toSim(): Creature = Creature(
     lifeStats = lifeStats.toSim(),
     longestAbsence = Duration.ofMinutes(longestAbsenceMin),
     heirloom = heirloom?.let(Souvenir::valueOf),
+    familyTrait = familyTrait?.let(Trait::valueOf),
     phaseStats = phaseStats.toSim(),
     dayStats = dayStats.toSim(),
     dayStart = dayStart?.let(Instant::ofEpochMilli),
@@ -127,6 +131,7 @@ internal fun Creature.toEntity(): CreatureEntity = CreatureEntity(
     lifeStats = lifeStats.toColumns(),
     longestAbsenceMin = longestAbsence.toMinutes(),
     heirloom = heirloom?.name,
+    familyTrait = familyTrait?.name,
     phaseStats = phaseStats.toColumns(),
     dayStats = dayStats.toColumns(),
     dayStart = dayStart?.toEpochMilli(),
@@ -154,7 +159,10 @@ internal fun SimEvent.toEntity(creatureId: Long): CareEventEntity {
         is Evolved -> "EVOLVED" to listOfNotNull(
             from?.let { "from" to it.name }, to?.let { "to" to it.name }, "phase" to phase.name,
         ).toMap()
-        is BecameElder -> "BECAME_ELDER" to emptyMap()
+        is BecameElder -> "BECAME_ELDER" to mapOf("score" to adultScore.toString())
+        is EggLaid -> "EGG_LAID" to emptyMap()
+        is ParentDeparted -> "PARENT_DEPARTED" to emptyMap()
+        is FoodStolen -> "FOOD_STOLEN" to emptyMap()
         is Died -> "DIED" to mapOf("cause" to cause.name)
         is NewEggAvailable -> "NEW_EGG" to emptyMap()
         is IllnessStarted -> "ILLNESS_STARTED" to mapOf("illness" to illness.name)
@@ -197,7 +205,10 @@ internal fun CareEventEntity.toSimEvent(): SimEvent? {
             "EVOLVED" -> Evolved(
                 at, p["from"]?.let(Form::valueOf), p["to"]?.let(Form::valueOf), Phase.valueOf(p.getValue("phase")),
             )
-            "BECAME_ELDER" -> BecameElder(at)
+            "BECAME_ELDER" -> BecameElder(at, p["score"]?.toDoubleOrNull() ?: 100.0)
+            "EGG_LAID" -> EggLaid(at)
+            "PARENT_DEPARTED" -> ParentDeparted(at)
+            "FOOD_STOLEN" -> FoodStolen(at)
             "DIED" -> Died(at, DeathCause.valueOf(p.getValue("cause")))
             "NEW_EGG" -> NewEggAvailable(at)
             "ILLNESS_STARTED" -> IllnessStarted(at, Illness.valueOf(p.getValue("illness")))

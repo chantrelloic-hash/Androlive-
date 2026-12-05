@@ -37,8 +37,8 @@ interface CreatureDao {
     @Query("SELECT * FROM creature WHERE householdId = :householdId AND phase != 'DEAD' ORDER BY id")
     suspend fun living(householdId: Long): List<CreatureEntity>
 
-    /** La dernière créature du foyer, morte ou vivante (écran de fin quand personne n'est vivant). */
-    @Query("SELECT * FROM creature WHERE householdId = :householdId ORDER BY id DESC LIMIT 1")
+    /** La dernière créature du foyer à être morte, sinon la plus récente (écran de fin quand personne n'est vivant). */
+    @Query("SELECT * FROM creature WHERE householdId = :householdId ORDER BY COALESCE(diedAt, 0) DESC, id DESC LIMIT 1")
     suspend fun latest(householdId: Long): CreatureEntity?
 
     /** Le cimetière : toutes les créatures mortes, la plus récente d'abord. */

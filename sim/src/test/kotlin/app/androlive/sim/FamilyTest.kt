@@ -72,7 +72,7 @@ class FamilyTest {
         assertNull(r.household.members[Role.CHILD])
         assertEquals(listOf(1L), r.left.map { it.id })
         assertEquals(Phase.DEAD, r.left.single().phase)
-        assertTrue(r.events.getValue(2).contains(ParentDeparted(T0.plusHours(2), "Vieux")))
+        assertTrue(r.events.getValue(2).contains(ParentDeparted(T0.plusHours(2))))
         assertTrue(r.events.getValue(1).none { it is NewEggAvailable })
         assertEquals(T0.plus(Duration.ofDays(2)), heir.lastUpdate)
     }
@@ -135,7 +135,7 @@ class FamilyTest {
         val stolen = Tuning.DEFAULT.stealAmount
         assertEquals(solo.needs.hunger - stolen, r.household.members.getValue(Role.PRINCIPAL).needs.hunger, 1e-9)
         assertEquals(30.0 + stolen, r.household.members.getValue(Role.CHILD).needs.hunger, 1e-9)
-        assertTrue(r.events.getValue(1).contains(FoodStolen(T0, "Petit")))
+        assertTrue(r.events.getValue(1).contains(FoodStolen(T0)))
     }
 
     @Test

@@ -88,6 +88,8 @@ data class CreatureEntity(
     @ColumnInfo(defaultValue = "0") val longestAbsenceMin: Long = 0,
     /** Souvenir hérité de la créature précédente. */
     val heirloom: String? = null,
+    /** V1.2 (base version 8) : cicatrice du parent, à moitié d'effet. */
+    val familyTrait: String? = null,
     @Embedded(prefix = "phase_") val phaseStats: StatsColumns,
     @Embedded(prefix = "day_") val dayStats: StatsColumns,
     val dayStart: Long?,

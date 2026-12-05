@@ -59,10 +59,10 @@ data class BecameElder(override val at: Instant, val adultScore: Double = 100.0)
 data class EggLaid(override val at: Instant) : SimEvent
 
 /** Le parent est parti : l'enfant devient le principal du foyer. */
-data class ParentDeparted(override val at: Instant, val parentName: String) : SimEvent
+data class ParentDeparted(override val at: Instant) : SimEvent
 
 /** L'autre membre du foyer a chipé une part du repas. */
-data class FoodStolen(override val at: Instant, val byName: String) : SimEvent
+data class FoodStolen(override val at: Instant) : SimEvent
 
 data class Died(override val at: Instant, val cause: DeathCause) : SimEvent
 

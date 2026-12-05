@@ -138,7 +138,7 @@ private fun relay(members: MutableMap<Role, Creature>, events: MutableMap<Long, 
             leave(parent)
             members.remove(Role.CHILD)
             members[Role.PRINCIPAL] = child.copy(role = Role.PRINCIPAL)
-            events.getOrPut(child.id) { mutableListOf() } += ParentDeparted(parentDied, parent.name)
+            events.getOrPut(child.id) { mutableListOf() } += ParentDeparted(parentDied)
         }
         childDied != null -> {
             leave(child)
@@ -222,7 +222,7 @@ fun applyHouseholdAction(
     if (meal != null && thief != null) {
         val stolen = minOf(tuning.stealAmount, fed.needs.hunger)
         val ev = events.getValue(target.id)
-        ev += FoodStolen(meal.at, thief.value.name)
+        ev += FoodStolen(meal.at)
         fed = jumpNeed(fed, Need.HUNGER, fed.needs.hunger - stolen, meal.at, tuning, ev)
         val other = thief.value
         val otherEvents = events.getOrPut(other.id) { mutableListOf() }

@@ -3,7 +3,8 @@ package app.androlive.data
 import androidx.room.withTransaction
 import app.androlive.sim.absenceJournal
 import app.androlive.sim.ActionType
-import app.androlive.sim.applyAction
+import app.androlive.sim.applyHouseholdAction
+import app.androlive.sim.defaultTarget
 import app.androlive.sim.chooseEgg as chooseEggIn
 import app.androlive.sim.Creature
 import app.androlive.sim.DayClosed
@@ -29,8 +30,11 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** Ce que le joueur voit en revenant : les lignes du journal d'absence et depuis quand. */
-data class Welcome(val household: Household?, val journal: List<SimEvent>, val since: Instant?)
+/**
+ * Ce que le joueur voit en revenant : les lignes du journal d'absence de chaque membre
+ * (le principal d'abord) et depuis quand.
+ */
+data class Welcome(val household: Household?, val journals: List<Pair<Creature, List<SimEvent>>>, val since: Instant?)
 
 /**
  * Seule porte d'entrée vers l'état du jeu : lit Room, fait simuler par :sim,
@@ -56,8 +60,16 @@ class GameRepository(
      */
     suspend fun advance(now: Instant): Household? = db.withTransaction {
         val household = households.current() ?: return@withTransaction null
-        val result = simulateHousehold(load(household.id), now, zone(), tuning, hemisphere())
-        save(result.household, result.events)
+        var result = simulateHousehold(load(household.id), now, zone(), tuning, hemisphere())
+        save(result.household, result.events, result.left)
+        // Œuf tardif : la simulation s'arrête à la ponte ; on enregistre l'œuf puis on reprend.
+        var lays = 0
+        while (lays++ < MAX_LAYS) {
+            val egg = result.laid ?: break
+            creatures.insert(egg.toEntity())
+            result = simulateHousehold(load(household.id), now, zone(), tuning, hemisphere())
+            save(result.household, result.events, result.left)
+        }
         careEvents.purgeBefore(now.minus(EVENT_RETENTION).toEpochMilli())
         result.household
     }
@@ -78,12 +90,13 @@ class GameRepository(
             summaries.insertIfAbsent(DailySummaryEntity(creatureId = principal.id, day = day))
             summaries.addVisit(principal.id, day, now.toEpochMilli(), absenceH)
         }
-        val journal = if (since == null || principal == null) {
+        val members = household?.members?.values.orEmpty().sortedBy { it.role.ordinal }
+        val journals = if (since == null) {
             emptyList()
         } else {
-            absenceJournal(careEvents.since(principal.id, since.toEpochMilli()).mapNotNull { it.toSimEvent() })
+            members.map { m -> m to absenceJournal(careEvents.since(m.id, since.toEpochMilli()).mapNotNull { it.toSimEvent() }) }
         }
-        Welcome(household, journal, since)
+        Welcome(household, journals, since)
     }
 
     /** Le joueur quitte l'écran : le prochain journal d'absence partira de [now]. */
@@ -93,17 +106,18 @@ class GameRepository(
     }
 
     /**
-     * Applique une action du joueur au membre principal (la cible au choix arrive en V1).
-     * Renvoie le foyer mis à jour et les événements de l'action.
+     * Applique une action du joueur au membre [role] (par défaut le plus mal en point).
+     * Le foyer avance d'abord jusqu'à [now]. Renvoie le foyer mis à jour et les événements de la cible.
      */
-    suspend fun act(action: ActionType, now: Instant): Pair<Household, List<SimEvent>>? = db.withTransaction {
+    suspend fun act(action: ActionType, now: Instant, role: Role? = null): Pair<Household, List<SimEvent>>? = db.withTransaction {
+        advance(now) ?: return@withTransaction null
         val household = households.current() ?: return@withTransaction null
         val state = load(household.id)
-        val target = state.members[Role.PRINCIPAL] ?: return@withTransaction null
-        val result = applyAction(target, action, now, zone(), tuning, climateOf(state))
-        val updated = state.copy(members = state.members + (target.role to result.state))
-        save(updated, mapOf(target.id to result.events))
-        updated to result.events
+        val target = role?.takeIf { it in state.members } ?: defaultTarget(state) ?: Role.PRINCIPAL
+        val id = state.members[target]?.id ?: return@withTransaction null
+        val result = applyHouseholdAction(state, target, action, now, zone(), tuning, hemisphere())
+        save(result.household, result.events)
+        result.household to result.events[id].orEmpty()
     }
 
     /**
@@ -233,8 +247,8 @@ class GameRepository(
 
     private fun newWeatherSeed(): Long = java.security.SecureRandom().nextLong()
 
-    private suspend fun save(household: Household, events: Map<Long, List<SimEvent>>) {
-        creatures.update(household.members.values.map { it.toEntity() })
+    private suspend fun save(household: Household, events: Map<Long, List<SimEvent>>, left: List<Creature> = emptyList()) {
+        creatures.update((household.members.values + left).map { it.toEntity() })
         for ((creatureId, list) in events) {
             careEvents.insertAll(list.filter { it !is DayClosed }.map { it.toEntity(creatureId) })
             for (e in list) {
@@ -261,5 +275,8 @@ class GameRepository(
 
     private companion object {
         val EVENT_RETENTION: Duration = Duration.ofDays(30)
+
+        /** Garde-fou : au plus quelques pontes par rattrapage (une seule en pratique). */
+        const val MAX_LAYS = 3
     }
 }

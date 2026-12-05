@@ -22,6 +22,9 @@ import app.androlive.sim.Trait
 import app.androlive.sim.has
 import app.androlive.sim.ActionType
 import app.androlive.sim.NewEggAvailable
+import app.androlive.sim.EggLaid
+import app.androlive.sim.FoodStolen
+import app.androlive.sim.ParentDeparted
 import app.androlive.sim.Souvenir
 import app.androlive.sim.souvenirOf
 import app.androlive.sim.TraitGained
@@ -53,6 +56,9 @@ fun journalLine(event: SimEvent, name: String): String? = when (event) {
     is TraitGained -> traitGainedLine(event.trait, name)
     is TraitLost -> traitLostLine(event.trait, name)
     is NewEggAvailable -> "Un œuf est apparu sur la tombe. Il est encore tiède."
+    is EggLaid -> "$name a pondu un œuf. Il le regarde comme on regarde une facture."
+    is ParentDeparted -> "Son parent est parti. $name a pris sa place sur le coussin, sans un mot."
+    is FoodStolen -> "Quelqu'un a chipé une part du repas de $name."
     is ScarFormed -> "${traitGainedLine(event.trait, name)} Ça ne partira plus."
     is FellAsleepAlone -> "$name s'est endormi tout seul, là où il était."
     is TierCrossed -> if (event.to != Tier.EMPTY) null else when (event.need) {
