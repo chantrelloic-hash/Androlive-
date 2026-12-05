@@ -151,6 +151,8 @@ data class Tuning(
     val gourmandRefusal: Double = 0.2,
     val sauvageFlee: Double = 1.0 / 3,
     val maniaqueCleanBelow: Double = 50.0,
+    /** Un lavage compte pour Maniaque si la propreté est déjà au-dessus. */
+    val maniaqueCleanAbove: Double = 70.0,
     val maniaqueMood: Double = -10.0,
     val coucheTardShift: Duration = Duration.ofHours(2),
     // ---- Météo ----
