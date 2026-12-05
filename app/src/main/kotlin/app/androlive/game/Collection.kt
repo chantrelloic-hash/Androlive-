@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import app.androlive.game.art.Expression
 import app.androlive.game.art.Look
 import app.androlive.game.art.drawCreature
+import app.androlive.game.art.drawEgg
 import app.androlive.game.art.inUnits
 import app.androlive.game.art.poseAt
 import app.androlive.sim.Creature
@@ -54,6 +55,19 @@ fun Portrait(form: Form, size: Dp, modifier: Modifier = Modifier) {
     val look = portraitLook(form)
     Canvas(modifier.size(size)) {
         inUnits(0f, 0f, this.size.minDimension) { drawCreature(look, poseAt(0f, look)) }
+    }
+}
+
+/** Un membre du foyer en vignette : sa forme, ou son œuf. */
+@Composable
+fun MemberPortrait(c: Creature, size: Dp, modifier: Modifier = Modifier) {
+    val form = c.form
+    if (form != null) {
+        Portrait(form, size, modifier)
+    } else {
+        Canvas(modifier.size(size)) {
+            inUnits(0f, 0f, this.size.minDimension) { drawEgg(c.lineage, 0f) }
+        }
     }
 }
 

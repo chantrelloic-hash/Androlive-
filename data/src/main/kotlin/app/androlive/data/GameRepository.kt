@@ -5,6 +5,7 @@ import app.androlive.sim.absenceJournal
 import app.androlive.sim.ActionType
 import app.androlive.sim.applyHouseholdAction
 import app.androlive.sim.defaultTarget
+import app.androlive.sim.layEgg
 import app.androlive.sim.chooseEgg as chooseEggIn
 import app.androlive.sim.Creature
 import app.androlive.sim.DayClosed
@@ -214,6 +215,17 @@ class GameRepository(
                 ).toEntity(),
             )
         }
+
+    /** Debug : le principal pond un œuf tout de suite (sans attendre l'âge d'Ancien). */
+    suspend fun debugLayEgg(now: Instant): Household? = db.withTransaction {
+        val household = advance(now) ?: return@withTransaction null
+        val parent = household.members[Role.PRINCIPAL] ?: return@withTransaction household
+        if (Role.CHILD in household.members || parent.phase == Phase.EGG || parent.phase == Phase.DEAD) {
+            return@withTransaction household
+        }
+        creatures.insert(layEgg(parent, now, tuning).toEntity())
+        advance(now)
+    }
 
     /** Debug : efface la partie (le carnet, partagé entre les vies, reste). */
     suspend fun resetAll() {
