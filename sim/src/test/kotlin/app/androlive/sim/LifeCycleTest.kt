@@ -181,9 +181,9 @@ class LifeCycleTest {
         fun `une creature morte ne bouge plus`() {
             val dead = simulate(creature(needs = empty), T0.plusHours(80), ZONE).state
             val later = simulate(dead, T0.plusHours(200), ZONE)
-            // Seule l'horloge avance (l'œuf sur la tombe est déjà annoncé) : rien d'autre ne bouge.
+            // Rien ne bouge, sauf l'horloge ; le seul événement est l'œuf posé sur la tombe.
             assertEquals(dead.copy(lastUpdate = later.state.lastUpdate), later.state)
-            assertTrue(later.events.isEmpty())
+            assertEquals(listOf(NewEggAvailable::class), later.events.map { it::class })
             assertEquals(
                 RefusalReason.DEAD,
                 (applyAction(dead, ActionType.FEED_MEAL, T0.plusHours(100), ZONE).events.last() as ActionRefused).reason,
