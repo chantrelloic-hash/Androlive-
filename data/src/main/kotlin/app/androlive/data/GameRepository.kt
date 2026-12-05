@@ -6,6 +6,7 @@ import app.androlive.sim.ActionType
 import app.androlive.sim.applyHouseholdAction
 import app.androlive.sim.defaultTarget
 import app.androlive.sim.layEgg
+import app.androlive.sim.applyLodgerAction
 import app.androlive.sim.chooseEgg as chooseEggIn
 import app.androlive.sim.Creature
 import app.androlive.sim.DayClosed
@@ -216,6 +217,22 @@ class GameRepository(
             )
         }
 
+    /** Le joueur s'occupe du colocataire (manger ou jouer). */
+    suspend fun actOnLodger(action: ActionType, now: Instant): Household? = db.withTransaction {
+        val household = advance(now) ?: return@withTransaction null
+        val updated = applyLodgerAction(household, action, now, tuning)
+        save(updated, emptyMap())
+        updated
+    }
+
+    /** Debug : un colocataire arrive tout de suite. */
+    suspend fun debugLodger(now: Instant): Household? = db.withTransaction {
+        val household = advance(now) ?: return@withTransaction null
+        if (household.lodger != null) return@withTransaction household
+        save(household.copy(nextGuestAt = now), emptyMap())
+        advance(now)
+    }
+
     /** Debug : le principal pond un œuf tout de suite (sans attendre l'âge d'Ancien). */
     suspend fun debugLayEgg(now: Instant): Household? = db.withTransaction {
         val household = advance(now) ?: return@withTransaction null
@@ -253,14 +270,24 @@ class GameRepository(
     private suspend fun load(householdId: Long): Household {
         val living = creatures.living(householdId).map { it.toSim() }
         val members = living.ifEmpty { listOfNotNull(creatures.latest(householdId)?.toSim()) }
-        val seed = households.current()?.takeIf { it.id == householdId }?.weatherSeed ?: 0L
-        return Household(id = householdId, members = members.associateBy { it.role }, weatherSeed = seed)
+        val entity = households.current()?.takeIf { it.id == householdId }
+        return Household(
+            id = householdId,
+            members = members.associateBy { it.role },
+            weatherSeed = entity?.weatherSeed ?: 0L,
+            lodger = entity?.lodger(),
+            nextGuestAt = entity?.nextGuestAt?.let(Instant::ofEpochMilli),
+        )
     }
 
     private fun newWeatherSeed(): Long = java.security.SecureRandom().nextLong()
 
     private suspend fun save(household: Household, events: Map<Long, List<SimEvent>>, left: List<Creature> = emptyList()) {
         creatures.update((household.members.values + left).map { it.toEntity() })
+        households.current()?.takeIf { it.id == household.id }?.let { e ->
+            val updated = e.withLodger(household.lodger, household.nextGuestAt)
+            if (updated != e) households.update(updated)
+        }
         for ((creatureId, list) in events) {
             careEvents.insertAll(list.filter { it !is DayClosed }.map { it.toEntity(creatureId) })
             for (e in list) {

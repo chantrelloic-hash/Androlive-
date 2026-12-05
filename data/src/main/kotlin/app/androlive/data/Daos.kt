@@ -15,6 +15,9 @@ interface HouseholdDao {
     @Query("SELECT * FROM household ORDER BY id DESC LIMIT 1")
     suspend fun current(): HouseholdEntity?
 
+    @Update
+    suspend fun update(household: HouseholdEntity)
+
     @Query("UPDATE household SET lastSeenAt = :at WHERE id = :id")
     suspend fun setLastSeenAt(id: Long, at: Long)
 

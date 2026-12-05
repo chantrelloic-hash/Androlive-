@@ -19,6 +19,15 @@ data class HouseholdEntity(
     val lastSeenAt: Long? = null,
     /** Graine de la météo simulée, tirée à la création du foyer. */
     @ColumnInfo(defaultValue = "0") val weatherSeed: Long = 0,
+    // V1.3 (base version 9) : colocataire de passage, null s'il n'y en a pas.
+    val lodgerKind: String? = null,
+    val lodgerArrivedAt: Long? = null,
+    val lodgerLeavesAt: Long? = null,
+    val lodgerHunger: Double? = null,
+    val lodgerMood: Double? = null,
+    @ColumnInfo(defaultValue = "0") val lodgerFed: Int = 0,
+    val lodgerUpdatedAt: Long? = null,
+    val nextGuestAt: Long? = null,
 )
 
 /**
@@ -90,6 +99,9 @@ data class CreatureEntity(
     val heirloom: String? = null,
     /** V1.2 (base version 8) : cicatrice du parent, à moitié d'effet. */
     val familyTrait: String? = null,
+    /** V1.3 (base version 9) : colocataires nourris / ignorés (Hospitalier, Territorial). */
+    @ColumnInfo(defaultValue = "0") val lodgersFed: Int = 0,
+    @ColumnInfo(defaultValue = "0") val lodgersIgnored: Int = 0,
     @Embedded(prefix = "phase_") val phaseStats: StatsColumns,
     @Embedded(prefix = "day_") val dayStats: StatsColumns,
     val dayStart: Long?,
