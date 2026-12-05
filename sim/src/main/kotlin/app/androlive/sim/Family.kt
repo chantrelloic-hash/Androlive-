@@ -23,9 +23,11 @@ fun simulateHousehold(
     zone: ZoneId,
     tuning: Tuning = Tuning.DEFAULT,
     hemisphere: Hemisphere? = null,
-): HouseholdResult = advanceHousehold(household, to, zone, tuning, hemisphere?.let { Climate(household.weatherSeed, it) })
+): HouseholdResult = withLodgers(household, to, tuning) { h, until ->
+    advanceHousehold(h, until, zone, tuning, hemisphere?.let { Climate(household.weatherSeed, it) })
+}
 
-private fun advanceHousehold(household: Household, to: Instant, zone: ZoneId, tuning: Tuning, climate: Climate?): HouseholdResult {
+internal fun advanceHousehold(household: Household, to: Instant, zone: ZoneId, tuning: Tuning, climate: Climate?): HouseholdResult {
     val living = household.members.values.count { it.phase != Phase.DEAD }
     if (living >= 2) return together(household, to, zone, tuning, climate)
 

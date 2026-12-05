@@ -72,6 +72,7 @@ import app.androlive.sim.Lineage
 import app.androlive.sim.Need
 import app.androlive.sim.Phase
 import app.androlive.sim.Role
+import app.androlive.sim.Lodger
 import app.androlive.sim.Tier
 import app.androlive.sim.Tuning
 import kotlinx.coroutines.delay
@@ -131,6 +132,7 @@ fun GameScreen(vm: GameViewModel) {
         } else if (creature != null) {
             NotificationPermission()
             Living(creature, state, ambience, vm)
+            state.lodger?.let { LodgerCard(it, vm) }
         }
         // À l'éclosion (la première, ou celle de l'enfant), le joueur donne un nom.
         state.members.firstOrNull { it.phase != Phase.EGG && it.phase != Phase.DEAD && it.name.isBlank() }?.let { c ->
@@ -268,6 +270,28 @@ private fun StatusLines(creature: Creature) {
             style = MaterialTheme.typography.bodyMedium,
             fontStyle = FontStyle.Italic,
         )
+    }
+}
+
+/** Le colocataire de passage : seulement faim et humeur ; il ne meurt jamais. */
+@Composable
+private fun LodgerCard(lodger: Lodger, vm: GameViewModel) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        shape = RoundedCornerShape(24.dp),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("En visite : ${lodgerName(lodger.kind)}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(
+                "Faim : ${tierLabel(Tuning.DEFAULT.tierOf(lodger.hunger))} · Humeur : ${tierLabel(Tuning.DEFAULT.tierOf(lodger.mood))}",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { vm.lodgerAct(ActionType.FEED_MEAL) }) { Text("Le nourrir") }
+                OutlinedButton(onClick = { vm.lodgerAct(ActionType.PLAY) }) { Text("Jouer avec") }
+            }
+        }
     }
 }
 
@@ -409,6 +433,9 @@ private fun DebugPanel(state: GameUiState, vm: GameViewModel) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = vm::debugReset) { Text("Tout effacer") }
         OutlinedButton(onClick = vm::debugLayEgg) { Text("Pondre un œuf") }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = vm::debugLodger) { Text("Un visiteur") }
     }
     if (state.creature == null || state.creature.phase == Phase.DEAD || state.creature.phase == Phase.EGG) {
         Text("Bébé éclos tout de suite :", style = MaterialTheme.typography.bodySmall)

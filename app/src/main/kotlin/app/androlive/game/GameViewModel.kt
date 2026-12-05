@@ -21,6 +21,8 @@ import app.androlive.sim.Household
 import app.androlive.sim.Weather
 import app.androlive.sim.newEggAt
 import app.androlive.sim.defaultTarget
+import app.androlive.sim.Lodger
+import app.androlive.sim.at
 import java.time.ZoneId
 import app.androlive.sim.Lineage
 import app.androlive.sim.Phase
@@ -43,6 +45,8 @@ data class GameUiState(
     val creature: Creature? = null,
     /** Tout le foyer (parent, enfant), le principal d'abord. */
     val members: List<Creature> = emptyList(),
+    /** Colocataire de passage, jauges à l'heure actuelle. */
+    val lodger: Lodger? = null,
     /** Lignes du journal d'absence à afficher ; null = rien à montrer (ou déjà fermé). */
     val journal: List<String>? = null,
     /** Réaction ponctuelle à une action (refus…). */
@@ -154,6 +158,11 @@ class GameViewModel(private val app: AndroliveApp) : ViewModel() {
         show(repository.advance(clock.now()))
     }
 
+    /** Nourrir ou jouer avec le colocataire. */
+    fun lodgerAct(action: ActionType) = launchLocked { show(repository.actOnLodger(action, clock.now())) }
+
+    fun debugLodger() = launchLocked { show(repository.debugLodger(clock.now())) }
+
     fun debugLayEgg() = launchLocked { show(repository.debugLayEgg(clock.now())) }
 
     fun debugReset() = launchLocked {
@@ -209,6 +218,7 @@ class GameViewModel(private val app: AndroliveApp) : ViewModel() {
                 loaded = true,
                 creature = creature,
                 members = members,
+                lodger = household?.lodger?.at(clock.now()),
                 now = clock.now(),
                 weather = household?.let { h -> repository.weather(h, clock.now()) },
                 newEggAt = creature?.diedAt?.let { d -> newEggAt(d, ZoneId.systemDefault()) },

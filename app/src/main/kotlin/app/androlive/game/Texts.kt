@@ -23,6 +23,10 @@ import app.androlive.sim.has
 import app.androlive.sim.ActionType
 import app.androlive.sim.NewEggAvailable
 import app.androlive.sim.EggLaid
+import app.androlive.sim.LodgerArrived
+import app.androlive.sim.LodgerChased
+import app.androlive.sim.LodgerKind
+import app.androlive.sim.LodgerLeft
 import app.androlive.sim.FoodStolen
 import app.androlive.sim.ParentDeparted
 import app.androlive.sim.Souvenir
@@ -59,6 +63,13 @@ fun journalLine(event: SimEvent, name: String): String? = when (event) {
     is EggLaid -> "$name a pondu un œuf. Il le regarde comme on regarde une facture."
     is ParentDeparted -> "Son parent est parti. $name a pris sa place sur le coussin, sans un mot."
     is FoodStolen -> "Quelqu'un a chipé une part du repas de $name."
+    is LodgerArrived -> "${lodgerName(event.kind).replaceFirstChar { it.uppercase() }} a sonné. Il compte rester un peu."
+    is LodgerLeft -> if (event.happy) {
+        "${lodgerName(event.kind).replaceFirstChar { it.uppercase() }} est reparti. Il a laissé ${lodgerGift(event.kind)}."
+    } else {
+        "${lodgerName(event.kind).replaceFirstChar { it.uppercase() }} est reparti furieux, sans dire merci."
+    }
+    is LodgerChased -> "${lodgerName(event.kind).replaceFirstChar { it.uppercase() }} a sonné. $name l'a reçu avec une casserole sur la tête et un discours sur les frontières. Il n'est pas entré."
     is ScarFormed -> "${traitGainedLine(event.trait, name)} Ça ne partira plus."
     is FellAsleepAlone -> "$name s'est endormi tout seul, là où il était."
     is TierCrossed -> if (event.to != Tier.EMPTY) null else when (event.need) {
@@ -168,6 +179,8 @@ fun traitLabel(trait: Trait): String = when (trait) {
     Trait.SURVIVANT -> "Survivant"
     Trait.ASCETE -> "Ascète"
     Trait.LEVE_TOT -> "Lève-tôt"
+    Trait.HOSPITALIER -> "Hospitalier"
+    Trait.TERRITORIAL -> "Territorial"
 }
 
 fun traitGainedLine(trait: Trait, name: String): String = when (trait) {
@@ -181,7 +194,27 @@ fun traitGainedLine(trait: Trait, name: String): String = when (trait) {
     Trait.FAROUCHE -> "$name s'est fabriqué une cachette. Il est devenu Farouche."
     Trait.RANCUNIER -> "$name tient un carnet. Ton nom est dedans. Il est devenu Rancunier."
     Trait.SURVIVANT -> "$name est revenu de loin. Il est devenu Survivant."
+    Trait.HOSPITALIER -> "$name a préparé un lit d'appoint. Pour qui ? Pour qui viendra. Il est devenu Hospitalier."
+    Trait.TERRITORIAL -> "$name a tracé une frontière autour de son coussin. Il est devenu Territorial."
     Trait.ASCETE, Trait.LEVE_TOT -> "$name a changé. Il est devenu ${traitLabel(trait)}."
+}
+
+// ---- Colocataires ----
+
+fun lodgerName(kind: LodgerKind): String = when (kind) {
+    LodgerKind.ESCARGOT -> "un escargot philosophe"
+    LodgerKind.PIGEON -> "un pigeon qui se dit agent immobilier"
+    LodgerKind.CAILLOU -> "un caillou qui prétend être un œuf"
+    LodgerKind.TAUPE -> "une taupe en vacances"
+    LodgerKind.MOUCHE -> "une mouche qui écrit ses mémoires"
+}
+
+fun lodgerGift(kind: LodgerKind): String = when (kind) {
+    LodgerKind.ESCARGOT -> "une pensée profonde, écrite en bave sur la vitre"
+    LodgerKind.PIGEON -> "sa carte de visite"
+    LodgerKind.CAILLOU -> "un plus petit caillou, « son enfant »"
+    LodgerKind.TAUPE -> "une carte postale d'un trou"
+    LodgerKind.MOUCHE -> "le chapitre 12 de ses mémoires"
 }
 
 fun traitLostLine(trait: Trait, name: String): String =

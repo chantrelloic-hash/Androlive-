@@ -6,6 +6,11 @@ import app.androlive.sim.ActionRefused
 import app.androlive.sim.ActionType
 import app.androlive.sim.BecameElder
 import app.androlive.sim.EggLaid
+import app.androlive.sim.Lodger
+import app.androlive.sim.LodgerArrived
+import app.androlive.sim.LodgerChased
+import app.androlive.sim.LodgerKind
+import app.androlive.sim.LodgerLeft
 import app.androlive.sim.FoodStolen
 import app.androlive.sim.ParentDeparted
 import app.androlive.sim.CareStats
@@ -85,6 +90,8 @@ internal fun CreatureEntity.toSim(): Creature = Creature(
     longestAbsence = Duration.ofMinutes(longestAbsenceMin),
     heirloom = heirloom?.let(Souvenir::valueOf),
     familyTrait = familyTrait?.let(Trait::valueOf),
+    lodgersFed = lodgersFed,
+    lodgersIgnored = lodgersIgnored,
     phaseStats = phaseStats.toSim(),
     dayStats = dayStats.toSim(),
     dayStart = dayStart?.let(Instant::ofEpochMilli),
@@ -132,6 +139,8 @@ internal fun Creature.toEntity(): CreatureEntity = CreatureEntity(
     longestAbsenceMin = longestAbsence.toMinutes(),
     heirloom = heirloom?.name,
     familyTrait = familyTrait?.name,
+    lodgersFed = lodgersFed,
+    lodgersIgnored = lodgersIgnored,
     phaseStats = phaseStats.toColumns(),
     dayStats = dayStats.toColumns(),
     dayStart = dayStart?.toEpochMilli(),
@@ -163,6 +172,9 @@ internal fun SimEvent.toEntity(creatureId: Long): CareEventEntity {
         is EggLaid -> "EGG_LAID" to emptyMap()
         is ParentDeparted -> "PARENT_DEPARTED" to emptyMap()
         is FoodStolen -> "FOOD_STOLEN" to emptyMap()
+        is LodgerArrived -> "LODGER_ARRIVED" to mapOf("kind" to kind.name)
+        is LodgerLeft -> "LODGER_LEFT" to mapOf("kind" to kind.name, "happy" to happy.toString())
+        is LodgerChased -> "LODGER_CHASED" to mapOf("kind" to kind.name)
         is Died -> "DIED" to mapOf("cause" to cause.name)
         is NewEggAvailable -> "NEW_EGG" to emptyMap()
         is IllnessStarted -> "ILLNESS_STARTED" to mapOf("illness" to illness.name)
@@ -209,6 +221,9 @@ internal fun CareEventEntity.toSimEvent(): SimEvent? {
             "EGG_LAID" -> EggLaid(at)
             "PARENT_DEPARTED" -> ParentDeparted(at)
             "FOOD_STOLEN" -> FoodStolen(at)
+            "LODGER_ARRIVED" -> LodgerArrived(at, LodgerKind.valueOf(p.getValue("kind")))
+            "LODGER_LEFT" -> LodgerLeft(at, LodgerKind.valueOf(p.getValue("kind")), p["happy"] == "true")
+            "LODGER_CHASED" -> LodgerChased(at, LodgerKind.valueOf(p.getValue("kind")))
             "DIED" -> Died(at, DeathCause.valueOf(p.getValue("cause")))
             "NEW_EGG" -> NewEggAvailable(at)
             "ILLNESS_STARTED" -> IllnessStarted(at, Illness.valueOf(p.getValue("illness")))
@@ -223,3 +238,29 @@ internal fun CareEventEntity.toSimEvent(): SimEvent? {
         }
     }.getOrNull()
 }
+
+// Colocataire : colonnes du foyer.
+
+internal fun HouseholdEntity.lodger(): Lodger? {
+    val kind = lodgerKind?.let { k -> runCatching { LodgerKind.valueOf(k) }.getOrNull() } ?: return null
+    return Lodger(
+        kind = kind,
+        arrivedAt = Instant.ofEpochMilli(lodgerArrivedAt ?: return null),
+        leavesAt = Instant.ofEpochMilli(lodgerLeavesAt ?: return null),
+        hunger = lodgerHunger ?: 0.0,
+        mood = lodgerMood ?: 0.0,
+        fedCount = lodgerFed,
+        lastUpdate = Instant.ofEpochMilli(lodgerUpdatedAt ?: lodgerArrivedAt),
+    )
+}
+
+internal fun HouseholdEntity.withLodger(lodger: Lodger?, nextGuestAt: Instant?): HouseholdEntity = copy(
+    lodgerKind = lodger?.kind?.name,
+    lodgerArrivedAt = lodger?.arrivedAt?.toEpochMilli(),
+    lodgerLeavesAt = lodger?.leavesAt?.toEpochMilli(),
+    lodgerHunger = lodger?.hunger,
+    lodgerMood = lodger?.mood,
+    lodgerFed = lodger?.fedCount ?: 0,
+    lodgerUpdatedAt = lodger?.lastUpdate?.toEpochMilli(),
+    nextGuestAt = nextGuestAt?.toEpochMilli(),
+)
