@@ -69,7 +69,7 @@ fun NeedChip(need: Need, tier: Tier, modifier: Modifier = Modifier) {
                 Modifier.size(32.dp).clip(CircleShape).background(needTint.getValue(need).copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center,
             ) { GlyphIcon(needGlyph(need), needTint.getValue(need), size = 20.dp) }
-            Column(Modifier.padding(start = 8.dp)) {
+            Column(Modifier.weight(1f).padding(start = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(needLabel(need), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
                     Text(tierLabel(tier), style = MaterialTheme.typography.labelSmall, color = color)

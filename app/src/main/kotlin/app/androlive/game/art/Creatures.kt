@@ -86,7 +86,7 @@ private fun DrawScope.drawBody(
 }
 
 /** Corps transformé par la posture (saut, écrasement, inclinaison), pivot aux pieds. */
-private inline fun DrawScope.posed(pose: Pose, pivotY: Float, block: DrawScope.() -> Unit) {
+private fun DrawScope.posed(pose: Pose, pivotY: Float, block: DrawScope.() -> Unit) {
     val sy = pose.stretch
     val sx = 1f / sqrt(sy)
     withTransform({
