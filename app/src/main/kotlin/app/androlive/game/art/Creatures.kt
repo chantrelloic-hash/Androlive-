@@ -190,18 +190,22 @@ private fun DrawScope.drawBulbe(look: Look, pose: Pose): Anchors {
     // La créature flotte dans l'eau.
     val r = 15f * s
     val cx = 50f + sin(t * 0.7f) * 1.6f
-    val baseY = if (form == Form.VASARD) 70f else 62f
+    val baseY = when (form) {
+        Form.VASARD -> 70f
+        Form.MEDUSE_ROYALE -> 57f
+        else -> 62f
+    }
     val cy = baseY + sin(t * 1.1f) * 1.8f - (1 - s) * 4f
     val color = bulbeColor(form)
     posed(pose, cy + r, block = {
         if (form == Form.MEDUSE_ROYALE) {
-            oval(color, cx, cy, r * 1.9f, r * 1.9f, 0.18f + 0.06f * sin(t * 2f))
+            oval(color, cx, cy, r * 1.45f, r * 1.55f, 0.16f + 0.06f * sin(t * 2f))
             // Tentacules qui ondulent.
             repeat(4) { i ->
                 val x0 = cx - r * 0.6f + i * r * 0.4f
                 val p = Path().apply {
                     moveTo(x0, cy + r * 0.7f)
-                    cubicTo(x0 + sin(t * 2f + i) * 2.5f, cy + r * 1.2f, x0 - sin(t * 2f + i) * 2.5f, cy + r * 1.5f, x0 + sin(t * 2.4f + i) * 2f, cy + r * 1.9f)
+                    cubicTo(x0 + sin(t * 2f + i) * 2f, cy + r * 1.05f, x0 - sin(t * 2f + i) * 2f, cy + r * 1.25f, x0 + sin(t * 2.4f + i) * 1.5f, cy + r * 1.5f)
                 }
                 drawPath(p, color.darker(0.15f), style = roundStroke(1.6f))
             }

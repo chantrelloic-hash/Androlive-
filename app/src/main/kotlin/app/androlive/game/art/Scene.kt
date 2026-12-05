@@ -15,7 +15,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /** Proportion de la hauteur où commence le sol ; la créature y pose les pieds. */
-const val GROUND_LINE = 0.8f
+const val GROUND_LINE = 0.82f
 
 /** Ce que montre le décor : l'heure locale (0 à 24) et la météo. */
 data class Ambience(val hour: Float, val weather: Weather?)
@@ -200,7 +200,7 @@ private fun DrawScope.drawFrog(x: Float, y: Float, r: Float) {
  * tombent sur la ligne de sol du décor.
  */
 fun DrawScope.creatureBox(block: DrawScope.() -> Unit) {
-    val side = minOf(size.height * 0.95f, size.width)
+    val side = minOf(size.height * 1.1f, size.width)
     val top = size.height * GROUND_LINE - side * GROUND / 100f
     inUnits((size.width - side) / 2f, top, side, block)
 }

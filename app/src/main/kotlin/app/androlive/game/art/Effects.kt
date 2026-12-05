@@ -139,7 +139,7 @@ private fun DrawScope.drawScarf(a: Anchors, t: Float) {
 }
 
 private fun DrawScope.drawUmbrella(look: Look, a: Anchors) {
-    val top = if (look.lineage == Lineage.BULBE) 9f else a.head.y - 8f
+    val top = if (look.lineage == Lineage.BULBE) 13f else a.head.y - 8f
     val cx = 50f + 4f
     val w = 26f
     val canopy = Path().apply {
