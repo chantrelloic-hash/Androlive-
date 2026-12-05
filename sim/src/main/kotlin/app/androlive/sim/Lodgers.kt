@@ -62,7 +62,7 @@ internal fun withLodgers(
     var guard = 0
     while (guard++ < MAX_VISIT_STEPS) {
         val now = h.members.values.minOfOrNull { it.lastUpdate } ?: return advance(h, to)
-        if (h.nextGuestAt == null && hosting(h)) h = h.copy(nextGuestAt = drawNextGuest(h, now, tuning))
+        if (h.nextGuestAt == null && h.lodger == null && hosting(h)) h = h.copy(nextGuestAt = drawNextGuest(h, now, tuning))
         if (!hosting(h) && h.lodger == null) h = h.copy(nextGuestAt = null)
         val visit = listOfNotNull(h.lodger?.leavesAt, h.nextGuestAt).minOrNull()
         val stop = if (visit != null && visit.isBefore(to)) maxOf(visit, now) else to
