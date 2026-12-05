@@ -6,9 +6,9 @@ Projet personnel, sans publicité, sans paiement et sans collecte de données.
 
 ## État
 
-Étape 4 bis du MVP : la météo. Elle est simulée, sans réseau : saisons selon l'hémisphère (réglable), température qui suit l'heure et l'année, vagues de froid et de chaleur, six temps qui changent par blocs de 6 heures, et de rares phénomènes absurdes (pluie de grenouilles, neige tiède…). Chaque espèce y réagit à sa façon, la créature porte écharpe, parapluie ou éventail, et deux maladies de saison apparaissent : le Rhume (guérit seul en un jour et demi, ou avec Soigner) et le Coup de chaleur (un bain, ou 3 heures au frais). Aucune maladie ne tue.
+Étape 5 du MVP : les traits de caractère. La créature se forge une personnalité selon la façon dont on s'occupe d'elle : Joueur, Câlin, Siesteur, Gourmand, Maniaque, Couche-tard, et quatre traits plus sombres (Sauvage, Farouche, Rancunier, Survivant). Les conditions sont secrètes et varient un peu d'une créature à l'autre ; le journal annonce le résultat, jamais la cause. Trois traits au plus, un trait sombre tenu une semaine devient une cicatrice permanente, et les effets restent légers.
 
-Déjà en place : 3 espèces (Bulbe, Plumo, Motte) choisies à l'œuf, cycle de vie (bébé, ado, adulte, ancien), formes selon les soins, maladies cosmétiques, détresse et mort après 72 h d'abandon, journal d'absence, notifications (3 par jour au plus, jamais la nuit).
+Déjà en place : météo simulée avec Rhume et Coup de chaleur, 3 espèces (Bulbe, Plumo, Motte) choisies à l'œuf, cycle de vie (bébé, ado, adulte, ancien), formes selon les soins, maladies cosmétiques, détresse et mort après 72 h d'abandon, journal d'absence, notifications (3 par jour au plus, jamais la nuit).
 
 ## Principes
 

@@ -15,6 +15,7 @@ import app.androlive.sim.Household
 import app.androlive.sim.Climate
 import app.androlive.sim.Weather
 import app.androlive.sim.weatherAt
+import app.androlive.sim.reminderSent as markReminder
 import app.androlive.sim.Lineage
 import app.androlive.sim.Needs
 import app.androlive.sim.Phase
@@ -102,6 +103,13 @@ class GameRepository(
         val updated = state.copy(members = state.members + (target.role to result.state))
         save(updated, mapOf(target.id to result.events))
         updated to result.events
+    }
+
+    /** Un rappel vient de partir : sans action dans les 2 h, il comptera comme ignoré (Rancunier). */
+    suspend fun reminderSent(now: Instant) = db.withTransaction {
+        val household = households.current() ?: return@withTransaction
+        val principal = load(household.id).members[Role.PRINCIPAL] ?: return@withTransaction
+        creatures.update(listOf(markReminder(principal, now).toEntity()))
     }
 
     /** Premier lancement (et, plus tard, après une tombe) : un foyer avec un œuf à choisir. */

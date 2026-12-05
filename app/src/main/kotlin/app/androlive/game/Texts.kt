@@ -17,6 +17,11 @@ import app.androlive.sim.Oddity
 import app.androlive.sim.Season
 import app.androlive.sim.Sky
 import app.androlive.sim.WeatherOddity
+import app.androlive.sim.ScarFormed
+import app.androlive.sim.Trait
+import app.androlive.sim.has
+import app.androlive.sim.TraitGained
+import app.androlive.sim.TraitLost
 import app.androlive.sim.RefusalReason
 import app.androlive.sim.SimEvent
 import app.androlive.sim.Tier
@@ -41,6 +46,9 @@ fun journalLine(event: SimEvent, name: String): String? = when (event) {
         Illness.COUP_DE_CHALEUR -> "$name a chauffé. Il est tout rouge et un peu mou."
     }
     is WeatherOddity -> oddityLine(event.oddity, name)
+    is TraitGained -> traitGainedLine(event.trait, name)
+    is TraitLost -> traitLostLine(event.trait, name)
+    is ScarFormed -> "${traitGainedLine(event.trait, name)} Ça ne partira plus."
     is FellAsleepAlone -> "$name s'est endormi tout seul, là où il était."
     is TierCrossed -> if (event.to != Tier.EMPTY) null else when (event.need) {
         Need.HUNGER -> "$name a eu très faim. Il a mâchouillé le coin du tapis."
@@ -63,6 +71,8 @@ fun refusalLine(event: ActionRefused, name: String): String = when (event.reason
     RefusalReason.DEAD -> "Il est trop tard."
     RefusalReason.NOT_SICK -> "« Je ne suis pas malade. Enfin, je crois. » $name a l'air vexé."
     RefusalReason.TOO_SOON -> "$name a déjà eu son remède. Il cache la cuillère."
+    RefusalReason.GREEDY -> "$name repousse le repas et fixe le placard à friandises."
+    RefusalReason.FLED -> "$name file sous le meuble. Pas aujourd'hui."
 }
 
 fun illnessLabel(illness: Illness): String = when (illness) {
@@ -130,4 +140,49 @@ fun needLabel(need: Need): String = when (need) {
     Need.CLEAN -> "Propreté"
     Need.MOOD -> "Humeur"
     Need.ENERGY -> "Énergie"
+}
+
+// ---- Traits : le journal annonce le résultat, jamais la cause. ----
+
+fun traitLabel(trait: Trait): String = when (trait) {
+    Trait.JOUEUR -> "Joueur"
+    Trait.CALIN -> "Câlin"
+    Trait.SIESTEUR -> "Siesteur"
+    Trait.GOURMAND -> "Gourmand"
+    Trait.MANIAQUE -> "Maniaque"
+    Trait.COUCHE_TARD -> "Couche-tard"
+    Trait.SAUVAGE -> "Sauvage"
+    Trait.FAROUCHE -> "Farouche"
+    Trait.RANCUNIER -> "Rancunier"
+    Trait.SURVIVANT -> "Survivant"
+    Trait.ASCETE -> "Ascète"
+    Trait.LEVE_TOT -> "Lève-tôt"
+}
+
+fun traitGainedLine(trait: Trait, name: String): String = when (trait) {
+    Trait.JOUEUR -> "$name a inventé un jeu. Les règles changent quand il perd. Il est devenu Joueur."
+    Trait.CALIN -> "$name ronronne. Personne ne sait d'où ça sort. Il est devenu Câlin."
+    Trait.SIESTEUR -> "$name s'est endormi au milieu d'une phrase. Il est devenu Siesteur."
+    Trait.GOURMAND -> "$name a dessiné une friandise sur le mur. Il est devenu Gourmand."
+    Trait.MANIAQUE -> "$name a rangé ses miettes par taille. Il est devenu Maniaque."
+    Trait.COUCHE_TARD -> "$name trouve que minuit, c'est le début de soirée. Il est devenu Couche-tard."
+    Trait.SAUVAGE -> "$name regarde la porte avec méfiance. Il est devenu Sauvage."
+    Trait.FAROUCHE -> "$name s'est fabriqué une cachette. Il est devenu Farouche."
+    Trait.RANCUNIER -> "$name tient un carnet. Ton nom est dedans. Il est devenu Rancunier."
+    Trait.SURVIVANT -> "$name est revenu de loin. Il est devenu Survivant."
+    Trait.ASCETE, Trait.LEVE_TOT -> "$name a changé. Il est devenu ${traitLabel(trait)}."
+}
+
+fun traitLostLine(trait: Trait, name: String): String =
+    "$name a cessé d'être ${traitLabel(trait)}. Il dit que c'est un choix."
+
+/** Petite réaction à l'ouverture, pour les traits qui en ont une. */
+fun traitGreeting(c: app.androlive.sim.Creature): String? = when {
+    c.has(Trait.FAROUCHE) -> "${c.name} se cache un moment avant de sortir."
+    c.has(Trait.RANCUNIER) && c.pendingReminderAt == null && c.ignoredReminders > 0 ->
+        "${c.name} te tourne le dos. Il compte jusqu'à soixante."
+    c.has(Trait.SIESTEUR) && c.asleep -> "${c.name} dort. Encore. Il appelle ça « réfléchir »."
+    c.has(Trait.GOURMAND) -> "${c.name} te regarde, puis regarde le placard à friandises."
+    c.has(Trait.JOUEUR) -> "${c.name} a posé un caillou devant toi. C'est une invitation."
+    else -> null
 }

@@ -75,6 +75,7 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val creature = app.repository.advance(now)?.members?.get(Role.PRINCIPAL)
         if (creature != null && stillTrue(kind, creature)) {
             notify(kind, creature)
+            app.repository.reminderSent(now)
             app.reminderSettings.recordSent(now.atZone(ZoneId.systemDefault()).toLocalDate())
         }
         ReminderScheduler.reschedule(applicationContext)

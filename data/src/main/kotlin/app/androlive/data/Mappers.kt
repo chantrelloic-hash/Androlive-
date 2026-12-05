@@ -30,6 +30,12 @@ import app.androlive.sim.SleepKind
 import app.androlive.sim.Tier
 import app.androlive.sim.TierCrossed
 import app.androlive.sim.Oddity
+import app.androlive.sim.ActiveTrait
+import app.androlive.sim.Habit
+import app.androlive.sim.ScarFormed
+import app.androlive.sim.Trait
+import app.androlive.sim.TraitGained
+import app.androlive.sim.TraitLost
 import app.androlive.sim.WakeReason
 import app.androlive.sim.WeatherOddity
 import app.androlive.sim.WokeUp
@@ -62,6 +68,13 @@ internal fun CreatureEntity.toSim(): Creature = Creature(
     cureProgress = cureProgress.decodeCounts<Illness>(),
     selfCureAt = selfCureAt.decodeInstants<Illness>(),
     coolSince = coolSince?.let(Instant::ofEpochMilli),
+    traits = traits.decodeInstants<Trait>().map { (trait, since) -> ActiveTrait(trait, since) }.sortedBy { it.since },
+    scar = scar?.let(Trait::valueOf),
+    recentDays = recentDays.decodeDays(),
+    lastActionAt = lastActionAt?.let(Instant::ofEpochMilli),
+    pendingReminderAt = pendingReminderAt?.let(Instant::ofEpochMilli),
+    ignoredReminders = ignoredReminders,
+    reachedWill = reachedWill,
     phaseStats = phaseStats.toSim(),
     dayStats = dayStats.toSim(),
     dayStart = dayStart?.let(Instant::ofEpochMilli),
@@ -98,6 +111,13 @@ internal fun Creature.toEntity(): CreatureEntity = CreatureEntity(
     cureProgress = cureProgress.encodeCounts(),
     selfCureAt = selfCureAt.encodeInstants(),
     coolSince = coolSince?.toEpochMilli(),
+    traits = traits.associate { it.trait to it.since }.encodeInstants(),
+    scar = scar?.name,
+    recentDays = recentDays.encodeDays(),
+    lastActionAt = lastActionAt?.toEpochMilli(),
+    pendingReminderAt = pendingReminderAt?.toEpochMilli(),
+    ignoredReminders = ignoredReminders,
+    reachedWill = reachedWill,
     phaseStats = phaseStats.toColumns(),
     dayStats = dayStats.toColumns(),
     dayStart = dayStart?.toEpochMilli(),
@@ -106,9 +126,10 @@ internal fun Creature.toEntity(): CreatureEntity = CreatureEntity(
     deathCause = deathCause?.name,
 )
 
-private fun StatsColumns.toSim() = CareStats(careIntegral, hours, neglectHours, actions.decodeCounts<ActionType>())
+private fun StatsColumns.toSim() =
+    CareStats(careIntegral, hours, neglectHours, actions.decodeCounts<ActionType>(), habits.decodeCounts<Habit>())
 
-private fun CareStats.toColumns() = StatsColumns(careIntegral, hours, neglectHours, actions.encodeCounts())
+private fun CareStats.toColumns() = StatsColumns(careIntegral, hours, neglectHours, actions.encodeCounts(), habits.encodeCounts())
 
 // Les événements deviennent des lignes de care_event et inversement (pour le journal d'absence).
 // Le JSON est écrit et lu à la main : les valeurs sont des noms d'énumération, sans caractère à échapper.
@@ -131,6 +152,9 @@ internal fun SimEvent.toEntity(creatureId: Long): CareEventEntity {
         is DistressFading -> "DISTRESS_24" to emptyMap()
         is DistressWill -> "DISTRESS_48" to emptyMap()
         is WeatherOddity -> "WEATHER_ODDITY" to mapOf("oddity" to oddity.name)
+        is TraitGained -> "TRAIT_GAINED" to listOfNotNull("trait" to trait.name, replaced?.let { "replaced" to it.name }).toMap()
+        is TraitLost -> "TRAIT_LOST" to mapOf("trait" to trait.name)
+        is ScarFormed -> "SCAR_FORMED" to mapOf("trait" to trait.name)
         // Le bilan du jour va dans daily_summary, pas dans le journal brut.
         is DayClosed -> "DAY_CLOSED" to mapOf("day" to day.toString())
     }
@@ -170,6 +194,9 @@ internal fun CareEventEntity.toSimEvent(): SimEvent? {
             "DISTRESS_24" -> DistressFading(at)
             "DISTRESS_48" -> DistressWill(at)
             "WEATHER_ODDITY" -> WeatherOddity(at, Oddity.valueOf(p.getValue("oddity")))
+            "TRAIT_GAINED" -> TraitGained(at, Trait.valueOf(p.getValue("trait")), p["replaced"]?.let(Trait::valueOf))
+            "TRAIT_LOST" -> TraitLost(at, Trait.valueOf(p.getValue("trait")))
+            "SCAR_FORMED" -> ScarFormed(at, Trait.valueOf(p.getValue("trait")))
             else -> null
         }
     }.getOrNull()
