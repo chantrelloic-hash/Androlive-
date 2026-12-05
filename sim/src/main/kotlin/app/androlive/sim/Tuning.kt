@@ -126,6 +126,24 @@ data class Tuning(
     val healPerHour: Int = 1,
     /** Heure locale où l'œuf apparaît sur la tombe. */
     val newEggHour: Int = 7,
+    // ---- Lignée (V1.2) ----
+    /** Score adulte minimum pour l'œuf tardif. */
+    val lateEggMinScore: Double = 50.0,
+    /** Les deux éveillés : humeur + / h chacun. */
+    val companyMood: Double = 1.0,
+    /** Un éveillé de bonne humeur console l'autre (humeur Urgente ou Vide) : + / h. */
+    val consoleMood: Double = 2.0,
+    /** Parent en humeur Bonne : l'enfant + / h. */
+    val parentGoodChildMood: Double = 1.0,
+    /** Rhume transmis : chance / h. */
+    val contagionChance: Double = 0.05,
+    /** Un éveillé réveille l'autre (sauf écroulé) : chance / h. */
+    val companionWakeChance: Double = 0.10,
+    /** Repas chipé par l'autre s'il a faim (faim sous ce seuil) et qu'il est éveillé. */
+    val stealHungerBelow: Double = 50.0,
+    val stealAmount: Double = 10.0,
+    /** Effet d'un trait de famille (cicatrice du parent) : part de l'effet normal. */
+    val familyTraitShare: Double = 0.5,
     // ---- Traits ----
     /** Facteur de seuil propre à chaque créature : entre 1 − x et 1 + x. */
     val traitJitter: Double = 0.2,

@@ -139,26 +139,6 @@ fun simulate(
     return SimResult(c.copy(lastUpdate = to, recentActions = pruned), events)
 }
 
-/**
- * Point d'entrée réel : fait avancer chaque membre du foyer.
- * Au MVP il n'y a aucune règle d'interaction : on délègue à [simulate].
- * La météo vient de la graine du foyer et de l'[hemisphere] ; null = pas de météo.
- */
-fun simulateHousehold(
-    household: Household,
-    to: Instant,
-    zone: ZoneId,
-    tuning: Tuning = Tuning.DEFAULT,
-    hemisphere: Hemisphere? = null,
-): HouseholdResult {
-    val climate = hemisphere?.let { Climate(household.weatherSeed, it) }
-    val results = household.members.mapValues { (_, creature) -> simulate(creature, to, zone, tuning, climate) }
-    return HouseholdResult(
-        household = household.copy(members = results.mapValues { it.value.state }),
-        events = results.values.associate { it.state.id to it.events },
-    )
-}
-
 /** Score de soin instantané, 0 à 100. */
 fun careScore(needs: Needs, tuning: Tuning = Tuning.DEFAULT): Double =
     Need.entries.sumOf { tuning.careWeights[it] * needs[it] }
@@ -251,7 +231,7 @@ private fun transitions(
         }
         if (c.phase == Phase.ADULT && !t.isBefore(born.plus(tuning.elderAge))) {
             val at = born.plus(tuning.elderAge)
-            events += BecameElder(at)
+            events += BecameElder(at, c.phaseStats.careScore)
             c = c.copy(phase = Phase.ELDER, phaseStats = CareStats(), elderDeathAt = drawOldAge(c, born, tuning))
         }
         val oldAge = c.elderDeathAt

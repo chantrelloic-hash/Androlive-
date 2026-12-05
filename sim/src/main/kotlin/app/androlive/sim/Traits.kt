@@ -166,6 +166,14 @@ internal fun traitFactors(c: Creature, tuning: Tuning): NeedFactors {
     if (c.has(Trait.JOUEUR)) times(NeedFactors(mood = tuning.joueurMoodFactor))
     if (c.has(Trait.SAUVAGE)) times(all(tuning.sauvageNeedsFactor))
     if (c.has(Trait.SURVIVANT)) times(all(tuning.survivantNeedsFactor))
+    // Trait de famille : à moitié d'effet, et seulement s'il ne l'a pas déjà lui-même.
+    val family = c.familyTrait?.takeIf { !c.has(it) }
+    fun half(x: Double) = 1.0 + (x - 1.0) * tuning.familyTraitShare
+    when (family) {
+        Trait.SAUVAGE -> times(all(half(tuning.sauvageNeedsFactor)))
+        Trait.SURVIVANT -> times(all(half(tuning.survivantNeedsFactor)))
+        else -> Unit
+    }
     return f
 }
 

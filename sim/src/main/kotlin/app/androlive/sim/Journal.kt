@@ -21,6 +21,8 @@ fun absenceJournal(events: List<SimEvent>, max: Int = 3): List<SimEvent> =
 /** (priorité, type) ; priorité plus petite = plus importante. null = pas dans le journal. */
 private fun journalKey(e: SimEvent): Pair<Int, String>? = when (e) {
     is Died -> 0 to "Died"
+    is ParentDeparted -> 0 to "ParentDeparted"
+    is EggLaid -> 1 to "EggLaid"
     is NewEggAvailable -> 1 to "NewEgg"
     is Hatched -> 1 to "Hatched"
     is Evolved -> 1 to "Evolved"
@@ -31,6 +33,7 @@ private fun journalKey(e: SimEvent): Pair<Int, String>? = when (e) {
     is TraitLost -> 5 to "TraitLost:${e.trait}"
     is IllnessStarted -> 4 to "Illness:${e.illness}"
     is WeatherOddity -> 6 to "Oddity"
+    is FoodStolen -> 6 to "FoodStolen"
     is FellAsleepAlone -> 7 to "FellAsleepAlone"
     is TierCrossed -> if (e.to == Tier.EMPTY) 8 to "Empty:${e.need}" else null
     else -> null
