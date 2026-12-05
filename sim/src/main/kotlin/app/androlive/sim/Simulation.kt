@@ -56,12 +56,12 @@ fun simulate(
             continue
         }
 
-        val windows = tuning.sleepWindows[c.lineage].orEmpty()
+        val windows = windowsFor(c, tuning)
         val inWindow = inWindow(t, zone, windows)
         val weather = climate?.let { weatherAt(it, hourStart(t, zone), zone, tuning) }
         val extra = combine(
             weather?.let { w -> c.lineage?.let { weatherFactors(it, w, tuning) } } ?: NeedFactors.NEUTRAL,
-            illnessFactors(c, tuning),
+            combine(illnessFactors(c, tuning), traitFactors(c, tuning)),
         )
         val rates = Need.entries.associateWith { effectiveRate(c, it, rate(c, it, inWindow, tuning, extra[it])) }
         val distressRate = distressRate(c, tuning)
@@ -76,6 +76,7 @@ fun simulate(
         cutAt(nextAgeTransition(c, tuning))
         cutAt(nextIllnessOnset(c, tuning))
         cutAt(c.selfCureAt.values.minOrNull())
+        cutAt(c.pendingReminderAt?.plus(tuning.reminderIgnoredAfter))
 
         val crossings = Need.entries.mapNotNull { nextCrossing(c, it, rates.getValue(it), t, tuning) }
         val distressCrossing = nextDistressCrossing(c.distress, distressRate, t, tuning)
@@ -89,7 +90,11 @@ fun simulate(
             needs = needs.with(need, (needs[need] + rates.getValue(need) * hours).coerceIn(0.0, 100.0))
         }
         var emptySince = c.emptySince
+        var maniaqueHit = false
         for (x in crossings.filter { it.at == cut }) {
+            if (x.need == Need.CLEAN && x.value == tuning.maniaqueCleanBelow && rates.getValue(Need.CLEAN) < 0) {
+                maniaqueHit = c.has(Trait.MANIAQUE)
+            }
             // Le besoin qui atteint son seuil est posé exactement dessus : pas de dérive d'arrondi.
             needs = needs.with(x.need, x.value)
             val tier = x.tier ?: continue
@@ -98,13 +103,19 @@ fun simulate(
         }
 
         var distress = (c.distress + distressRate * hours).coerceIn(0.0, tuning.distressDeath)
+        var reachedWill = c.reachedWill
+        var survived = false
         if (distressCrossing != null && distressCrossing.second == cut) {
             distress = distressCrossing.first
             if (distressRate > 0) {
                 when (distress) {
                     tuning.distressFading -> events += DistressFading(cut)
-                    tuning.distressWill -> events += DistressWill(cut)
+                    tuning.distressWill -> { events += DistressWill(cut); reachedWill = true }
                 }
+            } else if (distress == 0.0 && reachedWill) {
+                // Revenu de la détresse 48 : Survivant.
+                survived = true
+                reachedWill = false
             }
         }
 
@@ -114,9 +125,12 @@ fun simulate(
             needs = needs,
             emptySince = emptySince,
             distress = distress,
+            reachedWill = reachedWill,
             phaseStats = c.phaseStats.add(careIntegral, hours, neglect),
             dayStats = c.dayStats.add(careIntegral, hours, neglect),
         )
+        if (survived) c = gainTrait(c, Trait.SURVIVANT, cut, events)
+        if (maniaqueHit) c = jumpNeed(c, Need.MOOD, c.needs.mood + tuning.maniaqueMood, cut, tuning, events)
         t = cut
     }
 
@@ -190,6 +204,7 @@ private fun transitions(
             form = Form.of(lineage, Form.Stage.BABY),
             bornAt = hatchAt,
             hatchAt = null,
+            lastActionAt = hatchAt,
             needs = Needs.FULL,
             dayStart = hatchAt,
             phaseStats = CareStats(),
@@ -204,8 +219,25 @@ private fun transitions(
         if (!t.isBefore(dayEnd)) {
             val day = dayEnd.atZone(zone).toLocalDate().minusDays(1)
             events += DayClosed(dayEnd, day, c.dayStats)
-            c = c.copy(dayStart = dayEnd, dayStats = CareStats())
+            c = c.copy(
+                dayStart = dayEnd,
+                dayStats = CareStats(),
+                recentDays = (c.recentDays + c.dayStats).takeLast(tuning.traitDays),
+            )
+            c = evaluateTraits(c, dayEnd, tuning, events)
         }
+
+    // Rappel sans réponse : compte comme ignoré ; au seuil, Rancunier.
+    val pending = c.pendingReminderAt
+    if (pending != null && !t.isBefore(pending.plus(tuning.reminderIgnoredAfter))) {
+        val at = pending.plus(tuning.reminderIgnoredAfter)
+        c = c.copy(
+            pendingReminderAt = null,
+            ignoredReminders = c.ignoredReminders + 1,
+            dayStats = c.dayStats.count(Habit.IGNORED_REMINDER),
+        )
+        if (c.ignoredReminders >= rancunierThreshold(c, tuning)) c = gainTrait(c, Trait.RANCUNIER, at, events)
+    }
     }
 
     // Passages d'âge : dépendent uniquement de l'âge, l'historique choisit la forme.
@@ -245,7 +277,7 @@ private fun transitions(
     }
 
     // Sommeil.
-    val windows = tuning.sleepWindows[c.lineage].orEmpty()
+    val windows = windowsFor(c, tuning)
     val energy = c.needs.energy
     val sleepUntil = c.sleepUntil
     if (c.asleep && sleepUntil != null && !t.isBefore(sleepUntil)) {
@@ -370,12 +402,16 @@ private fun effectiveRate(c: Creature, need: Need, rate: Double): Double {
     return if ((v <= 0.0 && rate < 0) || (v >= 100.0 && rate > 0)) 0.0 else rate
 }
 
-/** Valeurs où l'évolution d'un besoin change : seuils de paliers, 0, 100, et 90 en propreté pour Motte. */
+/**
+ * Valeurs où l'évolution d'un besoin change : seuils de paliers, 0, 100, 90 en propreté pour Motte,
+ * et 50 en propreté pour un Maniaque.
+ */
 private fun breakpoints(c: Creature, need: Need, tuning: Tuning): List<Double> {
     val points = tuning.tierThresholds.toMutableList()
     points += 0.0
     points += 100.0
     if (need == Need.CLEAN && c.lineage == Lineage.MOTTE) points += tuning.motteTooCleanAbove
+    if (need == Need.CLEAN && c.has(Trait.MANIAQUE)) points += tuning.maniaqueCleanBelow
     return points.distinct().sortedDescending()
 }
 
@@ -507,4 +543,18 @@ private fun hourlyWeather(
         }
     }
     return c
+}
+
+/** Saut instantané d'un besoin (effet de trait) : palier et « Vide » restent cohérents. */
+internal fun jumpNeed(c: Creature, need: Need, value: Double, at: Instant, tuning: Tuning, events: MutableList<SimEvent>): Creature {
+    val v = value.coerceIn(0.0, 100.0)
+    val from = tuning.tierOf(c.needs[need])
+    val to = tuning.tierOf(v)
+    if (from != to) events += TierCrossed(at, need, from, to)
+    val emptySince = when {
+        to == Tier.EMPTY && need !in c.emptySince -> c.emptySince + (need to at)
+        to != Tier.EMPTY -> c.emptySince - need
+        else -> c.emptySince
+    }
+    return c.copy(needs = c.needs.with(need, v), emptySince = emptySince)
 }

@@ -161,6 +161,9 @@ internal const val ODDITY_KIND = 7L
 internal const val RHUME_ROLL = 8L
 internal const val HEAT_ROLL = 9L
 internal const val RHUME_LENGTH = 10L
+internal const val TRAIT_JITTER = 11L
+internal const val GREEDY_ROLL = 12L
+internal const val FLEE_ROLL = 13L
 
 /** Nombre pseudo-aléatoire dans [0, 1), toujours le même pour la même graine et les mêmes clés. */
 internal fun unit(seed: Long, vararg keys: Long): Double {

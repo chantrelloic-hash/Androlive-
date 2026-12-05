@@ -30,7 +30,13 @@ data class WokeUp(override val at: Instant, val reason: WakeReason) : SimEvent
 /** Une action du joueur a été appliquée (enregistrée dans care_event). */
 data class ActionApplied(override val at: Instant, val action: ActionType) : SimEvent
 
-enum class RefusalReason { NOT_HATCHED, DEAD, FULL, TOO_TIRED, NOT_SICK, TOO_SOON }
+enum class RefusalReason {
+    NOT_HATCHED, DEAD, FULL, TOO_TIRED, NOT_SICK, TOO_SOON,
+    /** Gourmand : refuse le repas, il voulait une friandise. */
+    GREEDY,
+    /** Sauvage : fuit la caresse. */
+    FLED,
+}
 
 data class ActionRefused(override val at: Instant, val action: ActionType, val reason: RefusalReason) : SimEvent
 
@@ -55,6 +61,16 @@ data class DistressFading(override val at: Instant) : SimEvent
 
 /** Détresse 48 : le testament ; déclenche la notification. */
 data class DistressWill(override val at: Instant) : SimEvent
+
+// ---- Traits ----
+
+/** Nouveau trait ; [replaced] : l'opposé ou le plus ancien qu'il a chassé. */
+data class TraitGained(override val at: Instant, val trait: Trait, val replaced: Trait?) : SimEvent
+
+data class TraitLost(override val at: Instant, val trait: Trait) : SimEvent
+
+/** Un trait sombre devient permanent. */
+data class ScarFormed(override val at: Instant, val trait: Trait) : SimEvent
 
 // ---- Météo ----
 

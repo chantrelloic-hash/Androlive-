@@ -74,6 +74,15 @@ data class CreatureEntity(
     @ColumnInfo(defaultValue = "") val selfCureAt: String = "",
     /** Coup de chaleur : début de la série d'heures au frais. */
     val coolSince: Long? = null,
+    /** Traits actifs, du plus ancien au plus récent : « TRAIT@millis » séparés par « ; ». */
+    @ColumnInfo(defaultValue = "") val traits: String = "",
+    val scar: String? = null,
+    /** Les 3 derniers jours clos, pour les traits (voir Codec.kt). */
+    @ColumnInfo(defaultValue = "") val recentDays: String = "",
+    val lastActionAt: Long? = null,
+    val pendingReminderAt: Long? = null,
+    @ColumnInfo(defaultValue = "0") val ignoredReminders: Int = 0,
+    @ColumnInfo(defaultValue = "0") val reachedWill: Boolean = false,
     @Embedded(prefix = "phase_") val phaseStats: StatsColumns,
     @Embedded(prefix = "day_") val dayStats: StatsColumns,
     val dayStart: Long?,
@@ -89,6 +98,8 @@ data class StatsColumns(
     val neglectHours: Double,
     /** « ACTION=n » séparés par « ; ». */
     val actions: String,
+    /** « HABIT=n » séparés par « ; » (conditions des traits). */
+    @ColumnInfo(defaultValue = "") val habits: String = "",
 )
 
 /** Bilan d'un jour simulé (clos à 4 h locale), gardé toute la vie : tombe et traits. */

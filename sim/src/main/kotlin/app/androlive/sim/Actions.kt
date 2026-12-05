@@ -27,9 +27,13 @@ fun applyAction(
         else -> Unit
     }
 
+    // Toute action du joueur, même refusée : mesure l'absence (Farouche) et répond aux rappels.
+    c = checkAbsence(c, now, tuning, events)
+    c = c.copy(lastActionAt = now, pendingReminderAt = null, ignoredReminders = 0)
+
     val recent = c.recentActions.filter { Duration.between(it.at, now) < tuning.actionMemory }
     fun countRecent(type: ActionType) = recent.count { it.type == type }
-    val windows = tuning.sleepWindows[c.lineage].orEmpty()
+    val windows = windowsFor(c, tuning)
 
     fun refuse(reason: RefusalReason, mood: Double = 0.0): SimResult {
         c = c.withNeed(Need.MOOD, c.needs.mood + mood)
@@ -43,7 +47,9 @@ fun applyAction(
             c.copy(asleep = true, sleepKind = SleepKind.NIGHT, sleepUntil = windowEnd(now, zone, windows))
         } else {
             c.copy(asleep = true, sleepKind = SleepKind.NAP, sleepUntil = now.plus(tuning.napDuration))
+                .habit(Habit.NAP)
         }
+        if (isLateBed(now, zone)) c = c.habit(Habit.LATE_BED)
         return done(c, action, now, recent, events, tuning)
     }
 
@@ -55,6 +61,11 @@ fun applyAction(
     when (action) {
         ActionType.FEED_MEAL, ActionType.FEED_TREAT, ActionType.FEED_ODD -> {
             if (c.needs.hunger > tuning.mealRefusedAbove) return refuse(RefusalReason.FULL, tuning.mealRefusedMood)
+            if (action == ActionType.FEED_MEAL && c.has(Trait.GOURMAND) &&
+                unit(c.id, GREEDY_ROLL, now.toEpochMilli()) < tuning.gourmandRefusal
+            ) {
+                return refuse(RefusalReason.GREEDY)
+            }
             c = when (action) {
                 ActionType.FEED_MEAL -> c.withNeed(Need.HUNGER, c.needs.hunger + tuning.mealHunger)
                     .withNeed(Need.CLEAN, c.needs.clean + tuning.mealClean)
@@ -79,6 +90,7 @@ fun applyAction(
         }
         ActionType.WASH -> {
             val second = countRecent(ActionType.WASH) > 0
+            if (c.needs.clean > tuning.maniaqueCleanAbove) c = c.habit(Habit.WASH_WHEN_CLEAN)
             c = c.withNeed(Need.CLEAN, 100.0)
             if (second) c = c.withNeed(Need.MOOD, c.needs.mood + tuning.secondWashMood)
             // Laver guérit Moisi et rafraîchit d'un Coup de chaleur.
@@ -93,7 +105,11 @@ fun applyAction(
             c = c.withNeed(Need.MOOD, c.needs.mood + gain).withNeed(Need.ENERGY, c.needs.energy + tuning.playEnergy)
         }
         ActionType.PET -> {
-            if (countRecent(ActionType.PET) < tuning.petMaxPerHour) c = c.withNeed(Need.MOOD, c.needs.mood + tuning.petMood)
+            if (c.has(Trait.SAUVAGE) && unit(c.id, FLEE_ROLL, now.toEpochMilli()) < tuning.sauvageFlee) {
+                return refuse(RefusalReason.FLED)
+            }
+            val gain = if (c.has(Trait.CALIN)) tuning.calinPetMood else tuning.petMood
+            if (countRecent(ActionType.PET) < tuning.petMaxPerHour) c = c.withNeed(Need.MOOD, c.needs.mood + gain)
         }
         ActionType.HEAL -> {
             if (countRecent(ActionType.HEAL) >= tuning.healPerHour) return refuse(RefusalReason.TOO_SOON)
@@ -122,6 +138,8 @@ private fun done(
     )
     return SimResult(normalize(counted, at, tuning), events)
 }
+
+private fun Creature.habit(h: Habit): Creature = copy(dayStats = dayStats.count(h), phaseStats = phaseStats.count(h))
 
 private fun Creature.withNeed(need: Need, value: Double): Creature = copy(needs = needs.with(need, value.coerceIn(0.0, 100.0)))
 

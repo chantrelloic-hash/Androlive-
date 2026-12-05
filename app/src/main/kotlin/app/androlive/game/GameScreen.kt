@@ -116,6 +116,14 @@ fun GameScreen(vm: GameViewModel) {
                 style = MaterialTheme.typography.bodyMedium,
             )
             CreaturePlaceholder(creature, state.weather, onPet = { vm.dismissMessage(); vm.pet() })
+            if (creature.traits.isNotEmpty() || creature.scar != null) {
+                Text(
+                    (creature.traits.map { traitLabel(it.trait) } +
+                        listOfNotNull(creature.scar?.let { "cicatrice : ${traitLabel(it)}" })).joinToString(" · "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontStyle = FontStyle.Italic,
+                )
+            }
             if (creature.illnesses.isNotEmpty()) {
                 Text(
                     creature.illnesses.keys.joinToString(" · ") { illnessLabel(it) },
@@ -305,6 +313,7 @@ private fun DebugPanel(state: GameUiState, vm: GameViewModel) {
         Mono("détresse %.2f  vides %s  maladies %s".format(
             Locale.ROOT, c.distress, c.emptySince.keys, c.illnesses.keys,
         ))
+        Mono("traits ${c.traits.map { it.trait }}  cicatrice ${c.scar ?: "-"}  rappels ignorés ${c.ignoredReminders}")
         Mono("guérison seule ${c.selfCureAt.mapValues { it.value.format() }}  au frais depuis ${c.coolSince?.format() ?: "-"}")
         state.weather?.let { w -> Mono("météo %s %.1f °C %s %s".format(Locale.ROOT, w.sky, w.tempC, w.season, w.oddity ?: "")) }
         Need.entries.forEach { need -> Mono("%-7s %8.3f".format(Locale.ROOT, need.name, c.needs[need])) }

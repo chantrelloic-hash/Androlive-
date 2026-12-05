@@ -154,7 +154,10 @@ class GameViewModel(private val app: AndroliveApp) : ViewModel() {
             } else {
                 welcome.journal.mapNotNull { journalLine(it, creature.name) }
             }
-            _state.update { it.copy(journal = lines.ifEmpty { listOf(ambianceLine(creature.name)) }) }
+            val greeting = if (creature.phase == Phase.DEAD) null else traitGreeting(creature)
+            _state.update {
+                it.copy(journal = lines.ifEmpty { listOf(ambianceLine(creature.name)) } + listOfNotNull(greeting))
+            }
         }
     }
 
