@@ -29,6 +29,10 @@ fun applyAction(
 
     // Toute action du joueur, même refusée : mesure l'absence (Farouche) et répond aux rappels.
     c = checkAbsence(c, now, tuning, events)
+    c.lastActionAt?.let { last ->
+        val gap = Duration.between(last, now)
+        if (gap > c.longestAbsence) c = c.copy(longestAbsence = gap)
+    }
     c = c.copy(lastActionAt = now, pendingReminderAt = null, ignoredReminders = 0)
 
     val recent = c.recentActions.filter { Duration.between(it.at, now) < tuning.actionMemory }
@@ -135,6 +139,7 @@ private fun done(
         recentActions = recent + ActionRecord(action, at),
         phaseStats = c.phaseStats.count(action),
         dayStats = c.dayStats.count(action),
+        lifeStats = c.lifeStats.count(action),
     )
     return SimResult(normalize(counted, at, tuning), events)
 }

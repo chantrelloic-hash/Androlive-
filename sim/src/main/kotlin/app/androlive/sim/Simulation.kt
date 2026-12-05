@@ -34,7 +34,7 @@ fun simulate(
     climate: Climate? = null,
 ): SimResult {
     if (!to.isAfter(state.lastUpdate)) return SimResult(state, emptyList())
-    if (state.phase == Phase.DEAD) return SimResult(state, emptyList())
+    if (state.phase == Phase.DEAD) return afterDeath(state, to, zone, tuning, mutableListOf())
 
     val end = minOf(to, state.lastUpdate.plus(tuning.maxCatchUp))
     val events = mutableListOf<SimEvent>()
@@ -44,7 +44,7 @@ fun simulate(
 
     while (true) {
         c = transitions(c, t, zone, tuning, events)
-        if (c.phase == Phase.DEAD) return SimResult(c, events)
+        if (c.phase == Phase.DEAD) return afterDeath(c, to, zone, tuning, events)
         if (climate != null && t.isAfter(start) && t == hourStart(t, zone)) {
             c = hourlyWeather(c, t, zone, climate, tuning, events)
         }
@@ -557,4 +557,16 @@ internal fun jumpNeed(c: Creature, need: Need, value: Double, at: Instant, tunin
         else -> c.emptySince
     }
     return c.copy(needs = c.needs.with(need, v), emptySince = emptySince)
+}
+
+/**
+ * Une créature morte ne bouge plus. Seul l'œuf sur la tombe arrive, au prochain 7 h :
+ * [NewEggAvailable] est émis une fois, par l'appel dont la période contient cet instant.
+ */
+private fun afterDeath(c: Creature, to: Instant, zone: ZoneId, tuning: Tuning, events: MutableList<SimEvent>): SimResult {
+    val diedAt = c.diedAt ?: return SimResult(c, events)
+    val egg = newEggAt(diedAt, zone, tuning)
+    if (to.isBefore(egg)) return SimResult(c, events)
+    if (c.lastUpdate.isBefore(egg)) events += NewEggAvailable(egg)
+    return SimResult(c.copy(lastUpdate = to), events)
 }
