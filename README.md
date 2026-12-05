@@ -10,7 +10,7 @@ Le MVP est complet (étape 6) : une vie entière, de l'œuf à la tombe. L'ancie
 
 Déjà en place : traits de caractère secrets et cicatrices, météo simulée avec Rhume et Coup de chaleur, 3 espèces (Bulbe, Plumo, Motte) choisies à l'œuf, cycle de vie (bébé, ado, adulte, ancien), formes selon les soins, maladies cosmétiques, détresse et mort après 72 h d'abandon, journal d'absence, notifications (3 par jour au plus, jamais la nuit).
 
-Depuis : la partie survit aux mises à jour (migrations de base), un carnet d'évolution montre les 18 formes (celles déjà vues sont dessinées), et la page « La lignée » range chaque créature par génération.
+Depuis : la partie survit aux mises à jour (migrations de base), un carnet d'évolution montre les 18 formes (celles déjà vues sont dessinées), et la page « La lignée » range chaque créature par génération. Un ancien bien soigné pond un œuf : parent et enfant vivent ensemble (compagnie, rhume qui passe de l'un à l'autre, repas chipé), et l'enfant prend la suite quand le parent s'en va.
 
 ## Principes
 

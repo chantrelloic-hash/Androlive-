@@ -22,7 +22,11 @@ data class TierCrossed(
 /** S'endort tout seul : épuisé, ou fatigué pendant sa fenêtre de sommeil. */
 data class FellAsleepAlone(override val at: Instant) : SimEvent
 
-enum class WakeReason { RESTED, ACTION }
+enum class WakeReason {
+    RESTED, ACTION,
+    /** Réveillé par l'autre membre du foyer. */
+    COMPANION,
+}
 
 /** Se réveille : reposé, ou réveillé par une action du joueur (compte pour Insomniaque). */
 data class WokeUp(override val at: Instant, val reason: WakeReason) : SimEvent
@@ -46,7 +50,19 @@ data class Hatched(override val at: Instant, val lineage: Lineage) : SimEvent
 
 data class Evolved(override val at: Instant, val from: Form?, val to: Form?, val phase: Phase) : SimEvent
 
-data class BecameElder(override val at: Instant) : SimEvent
+/** [adultScore] : score de soin moyen de la phase adulte (décide de l'œuf tardif). */
+data class BecameElder(override val at: Instant, val adultScore: Double = 100.0) : SimEvent
+
+// ---- Lignée (V1.2) ----
+
+/** Un ancien bien soigné pond un œuf : l'enfant arrive dans le foyer. */
+data class EggLaid(override val at: Instant) : SimEvent
+
+/** Le parent est parti : l'enfant devient le principal du foyer. */
+data class ParentDeparted(override val at: Instant) : SimEvent
+
+/** L'autre membre du foyer a chipé une part du repas. */
+data class FoodStolen(override val at: Instant) : SimEvent
 
 data class Died(override val at: Instant, val cause: DeathCause) : SimEvent
 

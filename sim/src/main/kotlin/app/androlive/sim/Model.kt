@@ -126,6 +126,9 @@ data class Creature(
     val longestAbsence: java.time.Duration = java.time.Duration.ZERO,
     /** Souvenir hérité de la créature précédente ; null pour la toute première. */
     val heirloom: Souvenir? = null,
+    // ---- Lignée (V1.2) ----
+    /** Cicatrice du parent, portée à moitié d'effet ; null pour un premier de lignée. */
+    val familyTrait: Trait? = null,
 )
 
 /** Statistiques de soin sur une période. */
@@ -190,4 +193,11 @@ data class HouseholdResult(
     val household: Household,
     /** Événements par id de créature, dans l'ordre chronologique. */
     val events: Map<Long, List<SimEvent>>,
+    /** Créatures sorties du foyer pendant la période (mortes alors qu'un autre vit encore) : à sauvegarder aussi. */
+    val left: List<Creature> = emptyList(),
+    /**
+     * Œuf pondu (id 0, pas encore en base). La simulation s'est arrêtée à la ponte :
+     * l'appelant l'enregistre puis relance la simulation jusqu'au bout.
+     */
+    val laid: Creature? = null,
 )

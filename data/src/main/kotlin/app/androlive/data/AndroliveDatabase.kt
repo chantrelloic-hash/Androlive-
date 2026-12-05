@@ -1,14 +1,16 @@
 package app.androlive.data
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
     entities = [HouseholdEntity::class, CreatureEntity::class, CareEventEntity::class, DailySummaryEntity::class, CodexEntity::class],
-    version = 7,
+    version = 8,
     exportSchema = true,
+    autoMigrations = [AutoMigration(from = 7, to = 8)],
 )
 abstract class AndroliveDatabase : RoomDatabase() {
     abstract fun householdDao(): HouseholdDao

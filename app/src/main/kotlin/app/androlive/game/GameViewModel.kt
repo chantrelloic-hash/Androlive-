@@ -20,6 +20,7 @@ import app.androlive.sim.Form
 import app.androlive.sim.Household
 import app.androlive.sim.Weather
 import app.androlive.sim.newEggAt
+import app.androlive.sim.defaultTarget
 import java.time.ZoneId
 import app.androlive.sim.Lineage
 import app.androlive.sim.Phase
@@ -38,7 +39,10 @@ import java.time.Instant
 
 data class GameUiState(
     val loaded: Boolean = false,
+    /** La créature affichée, et cible des actions. */
     val creature: Creature? = null,
+    /** Tout le foyer (parent, enfant), le principal d'abord. */
+    val members: List<Creature> = emptyList(),
     /** Lignes du journal d'absence à afficher ; null = rien à montrer (ou déjà fermé). */
     val journal: List<String>? = null,
     /** Réaction ponctuelle à une action (refus…). */
@@ -74,6 +78,9 @@ class GameViewModel(private val app: AndroliveApp) : ViewModel() {
     /** Une seule écriture à la fois (le tick de 30 s et les boutons). */
     private val lock = Mutex()
 
+    /** Membre choisi par le joueur ; à chaque retour, le plus mal en point. */
+    private var selected: Role? = null
+
     /** Retour au premier plan : simule l'absence et prépare le journal. */
     fun onEnter() = launchLocked { welcome() }
 
@@ -90,10 +97,15 @@ class GameViewModel(private val app: AndroliveApp) : ViewModel() {
 
     fun chooseEgg(lineage: Lineage) = launchLocked { show(repository.chooseEgg(lineage, clock.now())) }
 
-    fun name(name: String) = launchLocked {
-        val creature = _state.value.creature ?: return@launchLocked
+    fun name(creatureId: Long, name: String) = launchLocked {
         if (name.isBlank()) return@launchLocked
-        repository.rename(creature.id, name)
+        repository.rename(creatureId, name)
+        show(repository.advance(clock.now()))
+    }
+
+    /** Le joueur touche l'autre membre du foyer : il devient la cible des actions. */
+    fun select(role: Role) = launchLocked {
+        selected = role
         show(repository.advance(clock.now()))
     }
 
@@ -142,6 +154,8 @@ class GameViewModel(private val app: AndroliveApp) : ViewModel() {
         show(repository.advance(clock.now()))
     }
 
+    fun debugLayEgg() = launchLocked { show(repository.debugLayEgg(clock.now())) }
+
     fun debugReset() = launchLocked {
         repository.resetAll()
         clock.reset()
@@ -150,10 +164,11 @@ class GameViewModel(private val app: AndroliveApp) : ViewModel() {
     }
 
     private fun act(action: ActionType) = launchLocked {
-        val (household, events) = repository.act(action, clock.now()) ?: return@launchLocked
+        val role = _state.value.creature?.role
+        val (household, events) = repository.act(action, clock.now(), role) ?: return@launchLocked
         show(household)
         val refused = events.filterIsInstance<ActionRefused>().lastOrNull()
-        val name = household.members[Role.PRINCIPAL]?.name.orEmpty()
+        val name = _state.value.creature?.name.orEmpty()
         val reaction = if (refused != null) Reaction.REFUSE else reactionTo(action)
         _state.update {
             it.copy(
@@ -165,6 +180,7 @@ class GameViewModel(private val app: AndroliveApp) : ViewModel() {
 
     private suspend fun welcome() {
         val welcome = repository.welcome(clock.now())
+        selected = welcome.household?.let(::defaultTarget)
         show(welcome.household)
         val creature = welcome.household?.members?.get(Role.PRINCIPAL)
         if (creature != null && welcome.since != null) {
@@ -172,7 +188,9 @@ class GameViewModel(private val app: AndroliveApp) : ViewModel() {
             val lines = if (laconic) {
                 listOf(laconicLine())
             } else {
-                welcome.journal.mapNotNull { journalLine(it, creature.name) }
+                welcome.journals.flatMap { (member, events) ->
+                    events.mapNotNull { journalLine(it, member.name.ifBlank { "Le petit" }) }
+                }
             }
             val greeting = if (creature.phase == Phase.DEAD) null else traitGreeting(creature)
             _state.update {
@@ -182,13 +200,15 @@ class GameViewModel(private val app: AndroliveApp) : ViewModel() {
     }
 
     private suspend fun show(household: Household?) {
-        val creature = household?.members?.get(Role.PRINCIPAL)
+        val members = household?.members?.values.orEmpty().sortedBy { it.role.ordinal }
+        val creature = household?.members?.let { m -> selected?.let(m::get) ?: m[Role.PRINCIPAL] } ?: members.firstOrNull()
         val events = creature?.let { repository.recentEvents(it.id) }.orEmpty()
         val summaries = creature?.let { repository.recentSummaries(it.id) }.orEmpty()
         _state.update {
             it.copy(
                 loaded = true,
                 creature = creature,
+                members = members,
                 now = clock.now(),
                 weather = household?.let { h -> repository.weather(h, clock.now()) },
                 newEggAt = creature?.diedAt?.let { d -> newEggAt(d, ZoneId.systemDefault()) },

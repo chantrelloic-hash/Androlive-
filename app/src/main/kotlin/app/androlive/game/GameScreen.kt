@@ -71,6 +71,7 @@ import app.androlive.sim.Weather
 import app.androlive.sim.Lineage
 import app.androlive.sim.Need
 import app.androlive.sim.Phase
+import app.androlive.sim.Role
 import app.androlive.sim.Tier
 import app.androlive.sim.Tuning
 import kotlinx.coroutines.delay
@@ -115,12 +116,13 @@ fun GameScreen(vm: GameViewModel) {
         when (page) {
             Page.CODEX -> { CodexPage(state.codex, onBack = { page = Page.GAME }); return@Column }
             Page.FAMILY -> {
-                FamilyPage(state.cemetery + listOfNotNull(creature?.takeIf { it.phase != Phase.DEAD }), onBack = { page = Page.GAME })
+                FamilyPage(state.cemetery + state.members.filter { it.phase != Phase.DEAD }, onBack = { page = Page.GAME })
                 return@Column
             }
             Page.GAME -> Unit
         }
         state.journal?.let { lines -> JournalCard(lines, onDismiss = vm::dismissJournal) }
+        if (state.members.size > 1) MemberSwitch(state, vm)
 
         if (creature != null && creature.phase == Phase.EGG) {
             if (creature.lineage == null) EggChoice(onChoose = vm::chooseEgg) else EggWaiting(creature, state.now, ambience)
@@ -128,8 +130,11 @@ fun GameScreen(vm: GameViewModel) {
             GraveScreen(creature, state.newEggAt, state.now, ambience, onTakeEgg = vm::takeEgg)
         } else if (creature != null) {
             NotificationPermission()
-            if (creature.name.isBlank()) NameDialog(onName = vm::name)
             Living(creature, state, ambience, vm)
+        }
+        // À l'éclosion (la première, ou celle de l'enfant), le joueur donne un nom.
+        state.members.firstOrNull { it.phase != Phase.EGG && it.phase != Phase.DEAD && it.name.isBlank() }?.let { c ->
+            NameDialog(onName = { vm.name(c.id, it) })
         }
 
         if (state.loaded) {
@@ -176,6 +181,14 @@ private fun Living(creature: Creature, state: GameUiState, ambience: Ambience, v
         }
         state.message?.let { msg ->
             SpeechBubble(msg, Modifier.align(Alignment.TopEnd).padding(top = 48.dp, end = 12.dp, start = 64.dp))
+        }
+        // L'autre membre du foyer, dans un coin de la scène : le toucher le choisit.
+        state.members.firstOrNull { it.id != creature.id && it.phase != Phase.DEAD }?.let { other ->
+            MemberPortrait(
+                other,
+                96.dp,
+                Modifier.align(Alignment.BottomStart).padding(8.dp).clickable { vm.dismissMessage(); vm.select(other.role) },
+            )
         }
     }
     state.weather?.oddity?.let {
@@ -239,6 +252,9 @@ private fun StatusLines(creature: Creature) {
             fontStyle = FontStyle.Italic,
         )
     }
+    creature.familyTrait?.let {
+        Text("De famille : ${traitLabel(it).lowercase()}, en plus doux.", style = MaterialTheme.typography.bodySmall)
+    }
     if (creature.illnesses.isNotEmpty()) {
         Text(
             creature.illnesses.keys.joinToString(" · ") { illnessLabel(it) },
@@ -252,6 +268,22 @@ private fun StatusLines(creature: Creature) {
             style = MaterialTheme.typography.bodyMedium,
             fontStyle = FontStyle.Italic,
         )
+    }
+}
+
+/** Parent et enfant : on choisit à qui s'adressent les actions. */
+@Composable
+private fun MemberSwitch(state: GameUiState, vm: GameViewModel) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        state.members.filter { it.phase != Phase.DEAD }.forEach { m ->
+            val label = m.name.ifBlank { if (m.phase == Phase.EGG) "L'œuf" else "Le petit" } +
+                if (m.role == Role.CHILD) " (petit)" else ""
+            if (m.id == state.creature?.id) {
+                Button(onClick = {}) { Text(label) }
+            } else {
+                OutlinedButton(onClick = { vm.dismissMessage(); vm.select(m.role) }) { Text(label) }
+            }
+        }
     }
 }
 
@@ -376,6 +408,7 @@ private fun DebugPanel(state: GameUiState, vm: GameViewModel) {
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = vm::debugReset) { Text("Tout effacer") }
+        OutlinedButton(onClick = vm::debugLayEgg) { Text("Pondre un œuf") }
     }
     if (state.creature == null || state.creature.phase == Phase.DEAD || state.creature.phase == Phase.EGG) {
         Text("Bébé éclos tout de suite :", style = MaterialTheme.typography.bodySmall)
