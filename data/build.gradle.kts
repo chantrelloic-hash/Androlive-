@@ -2,6 +2,7 @@
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
 }
 
 android {
@@ -23,8 +24,9 @@ android {
     }
 }
 
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
+// Schémas exportés et commités : ils servent aux migrations automatiques de Room.
+room {
+    schemaDirectory("$projectDir/schemas")
 }
 
 dependencies {
