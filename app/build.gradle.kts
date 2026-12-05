@@ -34,6 +34,15 @@ android {
     buildFeatures {
         compose = true
     }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+}
+
+// Aperçus PNG des dessins (GalleryTest), publiés par la CI.
+tasks.withType<Test>().configureEach {
+    systemProperty("apercus.dir", layout.buildDirectory.dir("apercus").get().asFile.path)
 }
 
 dependencies {
@@ -49,4 +58,6 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
+    testImplementation(libs.junit4)
+    testImplementation(libs.robolectric)
 }

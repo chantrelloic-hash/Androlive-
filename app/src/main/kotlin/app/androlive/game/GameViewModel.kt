@@ -8,6 +8,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import app.androlive.AndroliveApp
 import app.androlive.data.CareEventEntity
 import app.androlive.data.DailySummaryEntity
+import app.androlive.game.art.Reaction
+import app.androlive.game.art.ReactionCue
 import app.androlive.reminders.ReminderPrefs
 import app.androlive.reminders.ReminderScheduler
 import app.androlive.sim.ActionRefused
@@ -47,6 +49,8 @@ data class GameUiState(
     /** Météo simulée du foyer, maintenant. */
     val weather: Weather? = null,
     val clockOffset: Duration = Duration.ZERO,
+    /** Dernière réaction à jouer à l'écran (manger, se laver, refuser…). */
+    val cue: ReactionCue? = null,
     val debugEvents: List<CareEventEntity> = emptyList(),
     val debugSummaries: List<DailySummaryEntity> = emptyList(),
 )
@@ -147,7 +151,13 @@ class GameViewModel(private val app: AndroliveApp) : ViewModel() {
         show(household)
         val refused = events.filterIsInstance<ActionRefused>().lastOrNull()
         val name = household.members[Role.PRINCIPAL]?.name.orEmpty()
-        _state.update { it.copy(message = refused?.let { r -> refusalLine(r, name) }) }
+        val reaction = if (refused != null) Reaction.REFUSE else reactionTo(action)
+        _state.update {
+            it.copy(
+                message = refused?.let { r -> refusalLine(r, name) },
+                cue = ReactionCue(reaction, (it.cue?.id ?: 0L) + 1),
+            )
+        }
     }
 
     private suspend fun welcome() {
@@ -189,6 +199,15 @@ class GameViewModel(private val app: AndroliveApp) : ViewModel() {
 
     private fun launchLocked(block: suspend () -> Unit) {
         viewModelScope.launch { lock.withLock { block() } }
+    }
+
+    private fun reactionTo(action: ActionType): Reaction = when (action) {
+        ActionType.FEED_MEAL, ActionType.FEED_TREAT, ActionType.FEED_ODD -> Reaction.EAT
+        ActionType.WASH -> Reaction.WASH
+        ActionType.PLAY -> Reaction.PLAY
+        ActionType.BED -> Reaction.YAWN
+        ActionType.PET -> Reaction.LOVE
+        ActionType.HEAL -> Reaction.HEAL
     }
 
     companion object {

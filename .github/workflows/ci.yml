@@ -28,6 +28,19 @@ jobs:
             echo "::error title=$f::$(gzip -9c "$f" | base64 -w0)"
           done
           test -z "$missing"
+      - name: Aperçus des dessins (PNG)
+        run: ./gradlew :app:testDebugUnitTest
+      - name: Aperçus en texte (base64, pour relecture automatique)
+        run: |
+          for f in app/build/apercus/jpg/*.jpg; do
+            echo "APERCU $(basename "$f") $(base64 -w0 "$f")"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: apercus
+          path: app/build/apercus/
+          if-no-files-found: ignore
       - name: APK à installer sur le téléphone
         uses: actions/upload-artifact@v4
         with:
@@ -39,5 +52,6 @@ jobs:
           name: rapports
           path: |
             sim/build/reports/tests/
+            app/build/reports/tests/
             data/schemas/
           if-no-files-found: ignore
