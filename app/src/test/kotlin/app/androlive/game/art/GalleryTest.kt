@@ -51,6 +51,9 @@ class GalleryTest {
         val c = android.graphics.Canvas(out)
         cells.forEachIndexed { r, row -> row.forEachIndexed { i, b -> c.drawBitmap(b, (i * cw).toFloat(), (r * ch).toFloat(), Paint()) } }
         File(outDir, "$name.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        // Copie JPEG légère, imprimée dans le journal de la CI (lisible sans télécharger d'artifact).
+        File(outDir, "jpg").mkdirs()
+        File(outDir, "jpg/$name.jpg").outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 80, it) }
     }
 
     private val day = Ambience(13f, Weather(18.0, Sky.SUN, null, Season.SPRING))
