@@ -20,9 +20,11 @@ abstract class AndroliveDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AndroliveDatabase =
             Room.databaseBuilder(context.applicationContext, AndroliveDatabase::class.java, "androlive.db")
-                // Avant la sortie du MVP, un changement de schéma efface la partie de test.
-                // Les migrations écrites à la main commenceront avec la première vraie partie.
-                .fallbackToDestructiveMigration(dropAllTables = true)
+                // Les versions 1 à 6 sont des bases de test d'avant le MVP : effacées.
+                // À partir de la version 7 (MVP complet), la partie est gardée : chaque nouvelle
+                // version ajoute une migration (AutoMigration dans @Database, schémas dans data/schemas).
+                // Sans migration, Room refuse d'ouvrir la base au lieu d'effacer la partie.
+                .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3, 4, 5, 6)
                 .build()
     }
 }
