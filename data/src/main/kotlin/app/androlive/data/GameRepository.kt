@@ -15,6 +15,7 @@ import app.androlive.sim.Household
 import app.androlive.sim.Climate
 import app.androlive.sim.Weather
 import app.androlive.sim.weatherAt
+import app.androlive.sim.eggOnGrave
 import app.androlive.sim.reminderSent as markReminder
 import app.androlive.sim.Lineage
 import app.androlive.sim.Needs
@@ -104,6 +105,21 @@ class GameRepository(
         save(updated, mapOf(target.id to result.events))
         updated to result.events
     }
+
+    /**
+     * Le joueur prend l'œuf posé sur la tombe (à partir du prochain 7 h après la mort) :
+     * nouvelle génération dans le même foyer, avec un souvenir hérité. null si ce n'est pas encore l'heure.
+     */
+    suspend fun takeEggFromGrave(now: Instant): Household? = db.withTransaction {
+        val household = advance(now) ?: return@withTransaction null
+        val dead = household.members[Role.PRINCIPAL] ?: return@withTransaction null
+        val egg = eggOnGrave(dead, now, zone(), tuning) ?: return@withTransaction null
+        creatures.insert(egg.toEntity())
+        advance(now)
+    }
+
+    /** Toutes les tombes, la plus récente d'abord. */
+    suspend fun cemetery(): List<Creature> = creatures.dead().map { it.toSim() }
 
     /** Un rappel vient de partir : sans action dans les 2 h, il comptera comme ignoré (Rancunier). */
     suspend fun reminderSent(now: Instant) = db.withTransaction {

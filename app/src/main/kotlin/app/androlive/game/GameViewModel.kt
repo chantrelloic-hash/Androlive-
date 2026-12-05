@@ -16,6 +16,8 @@ import app.androlive.sim.Creature
 import app.androlive.sim.Hemisphere
 import app.androlive.sim.Household
 import app.androlive.sim.Weather
+import app.androlive.sim.newEggAt
+import java.time.ZoneId
 import app.androlive.sim.Lineage
 import app.androlive.sim.Phase
 import app.androlive.sim.Role
@@ -39,6 +41,9 @@ data class GameUiState(
     /** Réaction ponctuelle à une action (refus…). */
     val message: String? = null,
     val now: Instant? = null,
+    /** Tombe : quand l'œuf apparaît dessus. */
+    val newEggAt: Instant? = null,
+    val cemetery: List<Creature> = emptyList(),
     /** Météo simulée du foyer, maintenant. */
     val weather: Weather? = null,
     val clockOffset: Duration = Duration.ZERO,
@@ -94,6 +99,8 @@ class GameViewModel(private val app: AndroliveApp) : ViewModel() {
     fun pet() = act(ActionType.PET)
 
     fun heal() = act(ActionType.HEAL)
+
+    fun takeEgg() = launchLocked { show(repository.takeEggFromGrave(clock.now())) }
 
     fun setHemisphere(value: Hemisphere) {
         viewModelScope.launch {
@@ -171,6 +178,8 @@ class GameViewModel(private val app: AndroliveApp) : ViewModel() {
                 creature = creature,
                 now = clock.now(),
                 weather = household?.let { h -> repository.weather(h, clock.now()) },
+                newEggAt = creature?.diedAt?.let { d -> newEggAt(d, ZoneId.systemDefault()) },
+                cemetery = repository.cemetery(),
                 clockOffset = clock.offset,
                 debugEvents = events,
                 debugSummaries = summaries,

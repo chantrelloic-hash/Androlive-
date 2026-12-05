@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 
 @Database(
     entities = [HouseholdEntity::class, CreatureEntity::class, CareEventEntity::class, DailySummaryEntity::class, CodexEntity::class],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class AndroliveDatabase : RoomDatabase() {
