@@ -50,6 +50,9 @@ data class BecameElder(override val at: Instant) : SimEvent
 
 data class Died(override val at: Instant, val cause: DeathCause) : SimEvent
 
+/** Un œuf est apparu sur la tombe (prochain 7 h après la mort). */
+data class NewEggAvailable(override val at: Instant) : SimEvent
+
 // ---- Santé et détresse ----
 
 data class IllnessStarted(override val at: Instant, val illness: Illness) : SimEvent

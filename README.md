@@ -6,9 +6,9 @@ Projet personnel, sans publicité, sans paiement et sans collecte de données.
 
 ## État
 
-Étape 5 du MVP : les traits de caractère. La créature se forge une personnalité selon la façon dont on s'occupe d'elle : Joueur, Câlin, Siesteur, Gourmand, Maniaque, Couche-tard, et quatre traits plus sombres (Sauvage, Farouche, Rancunier, Survivant). Les conditions sont secrètes et varient un peu d'une créature à l'autre ; le journal annonce le résultat, jamais la cause. Trois traits au plus, un trait sombre tenu une semaine devient une cicatrice permanente, et les effets restent légers.
+Le MVP est complet (étape 6) : une vie entière, de l'œuf à la tombe. L'ancien part paisiblement entre 40 et 50 jours ; une créature délaissée meurt après 72 h de détresse, jamais par surprise. L'écran de tombe montre le nom, la forme, l'âge, une épitaphe tirée de son caractère et les stats de sa vie. La tombe reste seule pour la nuit ; au prochain 7 h, un œuf apparaît dessus, avec un souvenir de la créature précédente. Les tombes s'accumulent dans un petit cimetière.
 
-Déjà en place : météo simulée avec Rhume et Coup de chaleur, 3 espèces (Bulbe, Plumo, Motte) choisies à l'œuf, cycle de vie (bébé, ado, adulte, ancien), formes selon les soins, maladies cosmétiques, détresse et mort après 72 h d'abandon, journal d'absence, notifications (3 par jour au plus, jamais la nuit).
+Déjà en place : traits de caractère secrets et cicatrices, météo simulée avec Rhume et Coup de chaleur, 3 espèces (Bulbe, Plumo, Motte) choisies à l'œuf, cycle de vie (bébé, ado, adulte, ancien), formes selon les soins, maladies cosmétiques, détresse et mort après 72 h d'abandon, journal d'absence, notifications (3 par jour au plus, jamais la nuit).
 
 ## Principes
 

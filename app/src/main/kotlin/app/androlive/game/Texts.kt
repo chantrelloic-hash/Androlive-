@@ -20,6 +20,10 @@ import app.androlive.sim.WeatherOddity
 import app.androlive.sim.ScarFormed
 import app.androlive.sim.Trait
 import app.androlive.sim.has
+import app.androlive.sim.ActionType
+import app.androlive.sim.NewEggAvailable
+import app.androlive.sim.Souvenir
+import app.androlive.sim.souvenirOf
 import app.androlive.sim.TraitGained
 import app.androlive.sim.TraitLost
 import app.androlive.sim.RefusalReason
@@ -48,6 +52,7 @@ fun journalLine(event: SimEvent, name: String): String? = when (event) {
     is WeatherOddity -> oddityLine(event.oddity, name)
     is TraitGained -> traitGainedLine(event.trait, name)
     is TraitLost -> traitLostLine(event.trait, name)
+    is NewEggAvailable -> "Un œuf est apparu sur la tombe. Il est encore tiède."
     is ScarFormed -> "${traitGainedLine(event.trait, name)} Ça ne partira plus."
     is FellAsleepAlone -> "$name s'est endormi tout seul, là où il était."
     is TierCrossed -> if (event.to != Tier.EMPTY) null else when (event.need) {
@@ -185,4 +190,64 @@ fun traitGreeting(c: app.androlive.sim.Creature): String? = when {
     c.has(Trait.GOURMAND) -> "${c.name} te regarde, puis regarde le placard à friandises."
     c.has(Trait.JOUEUR) -> "${c.name} a posé un caillou devant toi. C'est une invitation."
     else -> null
+}
+
+// ---- Tombe ----
+
+fun souvenirFor(c: Creature): Souvenir = souvenirOf(c)
+
+fun souvenirLabel(s: Souvenir): String = when (s) {
+    Souvenir.BOCAL_FELE -> "un bocal fêlé"
+    Souvenir.PLUME -> "une plume"
+    Souvenir.CAILLOU_POLI -> "un caillou poli"
+    Souvenir.BALLE_MACHOUILLEE -> "une balle mâchouillée"
+    Souvenir.DOUDOU -> "un doudou"
+    Souvenir.OREILLER -> "un oreiller aplati"
+    Souvenir.PAPIER_DE_BONBON -> "un papier de bonbon"
+    Souvenir.BROSSE -> "une petite brosse"
+    Souvenir.LAMPE_DE_POCHE -> "une lampe de poche"
+    Souvenir.CACHETTE_EN_CARTON -> "une cachette en carton"
+    Souvenir.CARNET_DE_RANCUNES -> "un carnet de rancunes"
+    Souvenir.PANSEMENT -> "un pansement"
+}
+
+/** Épitaphe tirée de la cicatrice, sinon du plus ancien trait, sinon de la cause. */
+fun epitaph(c: Creature): String {
+    val head = "Ici repose ${c.name.ifBlank { "quelqu'un" }}, ${c.form?.displayName ?: "créature"}, ${ageDays(c)} jours."
+    val trait = c.scar ?: c.traits.minByOrNull { it.since }?.trait
+    val tail = when (trait) {
+        Trait.JOUEUR -> "Il a gagné toutes les parties. Il changeait les règles."
+        Trait.CALIN -> "Il ronronnait encore à la fin."
+        Trait.SIESTEUR -> "Il fait une sieste. Une longue."
+        Trait.GOURMAND -> "Il aurait voulu une dernière friandise."
+        Trait.MANIAQUE -> "Sa tombe est la plus propre du cimetière. Il y tenait."
+        Trait.COUCHE_TARD -> "Il s'est couché tard, une dernière fois."
+        Trait.SAUVAGE -> "Il ne s'est jamais laissé approcher. Même maintenant."
+        Trait.FAROUCHE -> "Il s'est caché. Cette fois, on ne le trouvera pas."
+        Trait.RANCUNIER -> "Il a noté chacune de tes absences. Toutes."
+        Trait.SURVIVANT -> "Il était déjà revenu une fois. Pas deux."
+        else -> when (c.deathCause) {
+            DeathCause.OLD_AGE -> "Il est parti doucement, le ventre plein."
+            else -> "Il a attendu."
+        }
+    }
+    return "$head $tail"
+}
+
+/** Les stats de la tombe : repas, bains, jeux, plus longue absence, cause. */
+fun graveStats(c: Creature): List<String> {
+    val a = c.lifeStats.actions
+    val meals = (a[ActionType.FEED_MEAL] ?: 0) + (a[ActionType.FEED_TREAT] ?: 0) + (a[ActionType.FEED_ODD] ?: 0)
+    val absence = c.longestAbsence.toHours()
+    return listOfNotNull(
+        "$meals repas · ${a[ActionType.WASH] ?: 0} bains · ${a[ActionType.PLAY] ?: 0} jeux · ${a[ActionType.PET] ?: 0} caresses",
+        "Plus longue absence : ${if (absence < 1) "moins d'une heure" else "$absence h"}",
+        c.scar?.let { "Cicatrice : ${traitLabel(it)}" },
+        c.heirloom?.let { "Il portait ${souvenirLabel(it)}" },
+        when (c.deathCause) {
+            DeathCause.OLD_AGE -> "Parti de vieillesse"
+            DeathCause.NEGLECT -> "Mort d'avoir trop attendu"
+            null -> null
+        },
+    )
 }

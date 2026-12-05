@@ -30,6 +30,9 @@ import app.androlive.sim.SleepKind
 import app.androlive.sim.Tier
 import app.androlive.sim.TierCrossed
 import app.androlive.sim.Oddity
+import app.androlive.sim.NewEggAvailable
+import app.androlive.sim.Souvenir
+import java.time.Duration
 import app.androlive.sim.ActiveTrait
 import app.androlive.sim.Habit
 import app.androlive.sim.ScarFormed
@@ -75,6 +78,9 @@ internal fun CreatureEntity.toSim(): Creature = Creature(
     pendingReminderAt = pendingReminderAt?.let(Instant::ofEpochMilli),
     ignoredReminders = ignoredReminders,
     reachedWill = reachedWill,
+    lifeStats = lifeStats.toSim(),
+    longestAbsence = Duration.ofMinutes(longestAbsenceMin),
+    heirloom = heirloom?.let(Souvenir::valueOf),
     phaseStats = phaseStats.toSim(),
     dayStats = dayStats.toSim(),
     dayStart = dayStart?.let(Instant::ofEpochMilli),
@@ -118,6 +124,9 @@ internal fun Creature.toEntity(): CreatureEntity = CreatureEntity(
     pendingReminderAt = pendingReminderAt?.toEpochMilli(),
     ignoredReminders = ignoredReminders,
     reachedWill = reachedWill,
+    lifeStats = lifeStats.toColumns(),
+    longestAbsenceMin = longestAbsence.toMinutes(),
+    heirloom = heirloom?.name,
     phaseStats = phaseStats.toColumns(),
     dayStats = dayStats.toColumns(),
     dayStart = dayStart?.toEpochMilli(),
@@ -147,6 +156,7 @@ internal fun SimEvent.toEntity(creatureId: Long): CareEventEntity {
         ).toMap()
         is BecameElder -> "BECAME_ELDER" to emptyMap()
         is Died -> "DIED" to mapOf("cause" to cause.name)
+        is NewEggAvailable -> "NEW_EGG" to emptyMap()
         is IllnessStarted -> "ILLNESS_STARTED" to mapOf("illness" to illness.name)
         is IllnessCured -> "ILLNESS_CURED" to mapOf("illness" to illness.name)
         is DistressFading -> "DISTRESS_24" to emptyMap()
@@ -189,6 +199,7 @@ internal fun CareEventEntity.toSimEvent(): SimEvent? {
             )
             "BECAME_ELDER" -> BecameElder(at)
             "DIED" -> Died(at, DeathCause.valueOf(p.getValue("cause")))
+            "NEW_EGG" -> NewEggAvailable(at)
             "ILLNESS_STARTED" -> IllnessStarted(at, Illness.valueOf(p.getValue("illness")))
             "ILLNESS_CURED" -> IllnessCured(at, Illness.valueOf(p.getValue("illness")))
             "DISTRESS_24" -> DistressFading(at)

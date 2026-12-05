@@ -83,6 +83,11 @@ data class CreatureEntity(
     val pendingReminderAt: Long? = null,
     @ColumnInfo(defaultValue = "0") val ignoredReminders: Int = 0,
     @ColumnInfo(defaultValue = "0") val reachedWill: Boolean = false,
+    /** Actions de toute la vie (pour la tombe). */
+    @Embedded(prefix = "life_") val lifeStats: StatsColumns = StatsColumns(0.0, 0.0, 0.0, ""),
+    @ColumnInfo(defaultValue = "0") val longestAbsenceMin: Long = 0,
+    /** Souvenir hérité de la créature précédente. */
+    val heirloom: String? = null,
     @Embedded(prefix = "phase_") val phaseStats: StatsColumns,
     @Embedded(prefix = "day_") val dayStats: StatsColumns,
     val dayStart: Long?,

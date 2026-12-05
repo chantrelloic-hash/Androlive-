@@ -104,8 +104,7 @@ fun GameScreen(vm: GameViewModel) {
         if (creature != null && creature.phase == Phase.EGG) {
             if (creature.lineage == null) EggChoice(onChoose = vm::chooseEgg) else EggWaiting(creature, state.now)
         } else if (creature != null && creature.phase == Phase.DEAD) {
-            Text(deathLine(creature), style = MaterialTheme.typography.titleMedium)
-            Text("La tombe et le nouvel œuf arrivent à l'étape 6. En attendant, le debug permet de recommencer.")
+            GraveScreen(creature, state.newEggAt, state.now, onTakeEgg = vm::takeEgg)
         } else if (creature != null) {
             NotificationPermission()
             if (creature.name.isBlank()) NameDialog(onName = vm::name)
@@ -116,6 +115,9 @@ fun GameScreen(vm: GameViewModel) {
                 style = MaterialTheme.typography.bodyMedium,
             )
             CreaturePlaceholder(creature, state.weather, onPet = { vm.dismissMessage(); vm.pet() })
+            creature.heirloom?.let {
+                Text("Il garde ${souvenirLabel(it)}, trouvé sur une tombe.", style = MaterialTheme.typography.bodySmall)
+            }
             if (creature.traits.isNotEmpty() || creature.scar != null) {
                 Text(
                     (creature.traits.map { traitLabel(it.trait) } +
@@ -165,6 +167,7 @@ fun GameScreen(vm: GameViewModel) {
             Text("Touche-le pour le caresser.", style = MaterialTheme.typography.bodySmall)
         }
 
+        if (state.loaded) Cemetery(state.cemetery)
         if (state.loaded) ReminderSettingsPanel(vm)
         if (state.loaded) ClimatePanel(vm)
         if (state.loaded) DebugPanel(state, vm)

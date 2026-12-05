@@ -119,6 +119,13 @@ data class Creature(
     val ignoredReminders: Int = 0,
     /** A atteint la détresse 48 et n'en est pas encore revenu. */
     val reachedWill: Boolean = false,
+    // ---- Une vie (étape 6) ----
+    /** Actions de toute la vie, pour la tombe. */
+    val lifeStats: CareStats = CareStats(),
+    /** Plus longue absence du joueur entre deux actions. */
+    val longestAbsence: java.time.Duration = java.time.Duration.ZERO,
+    /** Souvenir hérité de la créature précédente ; null pour la toute première. */
+    val heirloom: Souvenir? = null,
 )
 
 /** Statistiques de soin sur une période. */

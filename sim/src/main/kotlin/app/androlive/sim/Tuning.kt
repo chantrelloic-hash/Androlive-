@@ -124,6 +124,8 @@ data class Tuning(
     val healMood: Double = 3.0,
     val healRefusedMood: Double = -1.0,
     val healPerHour: Int = 1,
+    /** Heure locale où l'œuf apparaît sur la tombe. */
+    val newEggHour: Int = 7,
     // ---- Traits ----
     /** Facteur de seuil propre à chaque créature : entre 1 − x et 1 + x. */
     val traitJitter: Double = 0.2,
