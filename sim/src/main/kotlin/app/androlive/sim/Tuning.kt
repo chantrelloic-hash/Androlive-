@@ -124,6 +124,35 @@ data class Tuning(
     val healMood: Double = 3.0,
     val healRefusedMood: Double = -1.0,
     val healPerHour: Int = 1,
+    // ---- Traits ----
+    /** Facteur de seuil propre à chaque créature : entre 1 − x et 1 + x. */
+    val traitJitter: Double = 0.2,
+    /** Fenêtre glissante des traits, en jours clos. */
+    val traitDays: Int = 3,
+    val joueurPlays: Double = 3.0,
+    val calinPets: Double = 10.0,
+    val siesteurNaps: Double = 2.0,
+    val gourmandShare: Double = 0.4,
+    val gourmandMinFood: Int = 3,
+    val maniaqueWashes: Double = 5.0,
+    val coucheTardNights: Int = 2,
+    val sauvageInteractions: Double = 2.0,
+    val faroucheAbsence: Duration = Duration.ofHours(48),
+    val rancunierIgnored: Double = 3.0,
+    /** Un rappel sans action pendant ce temps compte comme ignoré. */
+    val reminderIgnoredAfter: Duration = Duration.ofHours(2),
+    /** Trait sombre tenu ce temps : cicatrice. */
+    val scarAfter: Duration = Duration.ofDays(7),
+    // Effets, volontairement faibles.
+    val joueurMoodFactor: Double = 0.8,
+    val sauvageNeedsFactor: Double = 0.9,
+    val survivantNeedsFactor: Double = 0.95,
+    val calinPetMood: Double = 8.0,
+    val gourmandRefusal: Double = 0.2,
+    val sauvageFlee: Double = 1.0 / 3,
+    val maniaqueCleanBelow: Double = 50.0,
+    val maniaqueMood: Double = -10.0,
+    val coucheTardShift: Duration = Duration.ofHours(2),
     // ---- Météo ----
     val snowBelowC: Double = 2.0,
     val coldBelowC: Double = 5.0,

@@ -55,7 +55,7 @@ data class Needs(
     }
 }
 
-/** État immuable d'une créature. Les traits arrivent à l'étape 5. */
+/** État immuable d'une créature. */
 data class Creature(
     val id: Long,
     val householdId: Long,
@@ -104,6 +104,21 @@ data class Creature(
     val elderDeathAt: Instant? = null,
     val diedAt: Instant? = null,
     val deathCause: DeathCause? = null,
+    // ---- Traits (étape 5) ----
+    /** 3 au plus, du plus ancien au plus récent. */
+    val traits: List<ActiveTrait> = emptyList(),
+    /** Trait sombre devenu permanent ; un seul par vie, hors des 3. */
+    val scar: Trait? = null,
+    /** Les derniers jours clos (3 au plus), du plus ancien au plus récent. */
+    val recentDays: List<CareStats> = emptyList(),
+    /** Dernière action du joueur (ou l'éclosion) : mesure les absences. */
+    val lastActionAt: Instant? = null,
+    /** Rappel envoyé, en attente d'une réponse. */
+    val pendingReminderAt: Instant? = null,
+    /** Rappels ignorés d'affilée ; toute action remet à zéro. */
+    val ignoredReminders: Int = 0,
+    /** A atteint la détresse 48 et n'en est pas encore revenu. */
+    val reachedWill: Boolean = false,
 )
 
 /** Statistiques de soin sur une période. */
@@ -114,6 +129,7 @@ data class CareStats(
     /** Heures avec au moins 2 jauges Vides. */
     val neglectHours: Double = 0.0,
     val actions: Map<ActionType, Int> = emptyMap(),
+    val habits: Map<Habit, Int> = emptyMap(),
 ) {
     /** Score de soin moyen sur la période, 0 à 100 ; 100 si la période est vide. */
     val careScore: Double get() = if (hours > 0) careIntegral / hours else 100.0
@@ -121,6 +137,8 @@ data class CareStats(
     val totalActions: Int get() = actions.values.sum()
 
     fun count(action: ActionType): CareStats = copy(actions = actions + (action to (actions[action] ?: 0) + 1))
+
+    fun count(habit: Habit): CareStats = copy(habits = habits + (habit to (habits[habit] ?: 0) + 1))
 }
 
 enum class SleepKind {
