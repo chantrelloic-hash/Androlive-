@@ -19,6 +19,15 @@ jobs:
         run: ./gradlew :sim:test
       - name: Compilation de l'app (debug)
         run: ./gradlew :app:assembleDebug
+      - name: Schéma de la base enregistré dans le dépôt
+        # Les migrations se vérifient contre les schémas exportés par Room : ils doivent être commités.
+        # Un schéma absent ou modifié fait échouer la CI et est joint en annotation (gzip + base64).
+        run: |
+          missing=$(git ls-files --others --modified --exclude-standard data/schemas)
+          for f in $missing; do
+            echo "::error title=$f::$(gzip -9c "$f" | base64 -w0)"
+          done
+          test -z "$missing"
       - name: APK à installer sur le téléphone
         uses: actions/upload-artifact@v4
         with:
