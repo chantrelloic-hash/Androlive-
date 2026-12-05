@@ -13,6 +13,8 @@ work = "2.12.0"
 datastore = "1.3.0"
 junit4 = "4.13.2"
 robolectric = "4.18.1"
+# Gemini Nano sur l'appareil (ML Kit GenAI Prompt API, via AICore).
+mlkitGenaiPrompt = "1.0.0-beta5"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -29,6 +31,7 @@ room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 androidx-datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
+mlkit-genai-prompt = { module = "com.google.mlkit:genai-prompt", version.ref = "mlkitGenaiPrompt" }
 junit4 = { module = "junit:junit", version.ref = "junit4" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }

@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Seulement pour la voix « en ligne » (désactivée par défaut). -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:name=".AndroliveApp"

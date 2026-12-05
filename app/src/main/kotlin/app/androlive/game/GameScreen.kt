@@ -39,6 +39,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +63,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import app.androlive.game.art.Ambience
 import app.androlive.game.art.CreatureStage
+import app.androlive.game.art.Touch
 import app.androlive.game.art.Glyph
 import app.androlive.game.art.GlyphIcon
 import app.androlive.game.art.lookOf
@@ -83,6 +87,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private const val TICK_MS = 30_000L
+private const val BUBBLE_MS = 7_000L
 private val TIME = DateTimeFormatter.ofPattern("EEE dd/MM HH:mm", Locale.FRANCE)
 
 @Composable
@@ -166,22 +171,34 @@ private fun Living(creature: Creature, state: GameUiState, ambience: Ambience, v
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    // La scène : décor, météo, créature. La toucher la caresse.
+    // La scène : décor, météo, créature. Glisser le doigt la caresse, une pichenette la fait sursauter.
+    val prefs by vm.voicePrefs.collectAsStateWithLifecycle()
+    val haptic = LocalHapticFeedback.current
+    val touch = remember { mutableStateOf<Touch?>(null) }
+    val hapticsOn by rememberUpdatedState(prefs.haptics)
+    ReactionHaptics(state.cue, prefs.haptics)
+    // La bulle s'efface toute seule au bout de quelques secondes.
+    state.message?.let { msg ->
+        LaunchedEffect(msg) {
+            delay(BUBBLE_MS)
+            vm.dismissMessage()
+        }
+    }
     Box(
         Modifier
             .fillMaxWidth()
             .height(340.dp)
             .clip(RoundedCornerShape(28.dp))
-            .clickable { vm.dismissMessage(); vm.pet() },
+            .creatureTouch(touch, { haptic.takeIf { hapticsOn } }, onPoke = vm::poke, onPet = vm::pet),
     ) {
-        CreatureStage(look, ambience, state.cue, Modifier.fillMaxSize())
+        CreatureStage(look, ambience, state.cue, Modifier.fillMaxSize(), touch)
         state.weather?.let { w ->
             Pill(
                 "${skyLabel(w.sky)} · ${"%.0f".format(Locale.FRANCE, w.tempC)} °C",
                 Modifier.align(Alignment.TopStart).padding(12.dp),
             )
         }
-        state.message?.let { msg ->
+        (if (state.thinking) "…" else state.message)?.let { msg ->
             SpeechBubble(msg, Modifier.align(Alignment.TopEnd).padding(top = 48.dp, end = 12.dp, start = 64.dp))
         }
         // L'autre membre du foyer, dans un coin de la scène : le toucher le choisit.
@@ -193,6 +210,7 @@ private fun Living(creature: Creature, state: GameUiState, ambience: Ambience, v
             )
         }
     }
+    TalkBar(state, vm)
     state.weather?.oddity?.let {
         Text(oddityLabel(it), style = MaterialTheme.typography.bodySmall, fontStyle = FontStyle.Italic)
     }
@@ -232,7 +250,7 @@ private fun Living(creature: Creature, state: GameUiState, ambience: Ambience, v
         }
     }
     Text(
-        "Touche-le pour le caresser.",
+        "Glisse le doigt sur lui pour le caresser. Une pichenette le fait sursauter ; trois, il rit.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.fillMaxWidth(),
@@ -323,6 +341,7 @@ private fun MorePanel(state: GameUiState, vm: GameViewModel) {
     }
     if (!open) return
     Cemetery(state.cemetery)
+    VoicePanel(state, vm)
     ReminderSettingsPanel(vm)
     ClimatePanel(vm)
     DebugPanel(state, vm)
