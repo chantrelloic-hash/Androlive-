@@ -2,9 +2,7 @@ package app.androlive.sim.talk
 
 import app.androlive.sim.ActionType
 import app.androlive.sim.Creature
-import app.androlive.sim.Illness
 import app.androlive.sim.Need
-import app.androlive.sim.Phase
 import app.androlive.sim.Tier
 import app.androlive.sim.Tuning
 
@@ -55,29 +53,6 @@ fun actionSituation(action: ActionType): Situation = when (action) {
     ActionType.HEAL -> Situation.HEAL
 }
 
-private fun needLine(need: Need, tier: Tier): String {
-    val what = when (need) {
-        Need.HUNGER -> "faim"
-        Need.CLEAN -> "propreté"
-        Need.MOOD -> "humeur"
-        Need.ENERGY -> "énergie"
-    }
-    val level = when (tier) {
-        Tier.GOOD -> "très bien"
-        Tier.OK -> "correct"
-        Tier.URGENT -> "ça urge"
-        Tier.EMPTY -> "au plus mal"
-    }
-    return "$what : $level"
-}
-
-private fun illnessName(i: Illness): String = when (i) {
-    Illness.MOISI -> "couvert de taches de moisi"
-    Illness.MAIGRICHON -> "très maigre"
-    Illness.RHUME -> "enrhumé"
-    Illness.COUP_DE_CHALEUR -> "en coup de chaleur"
-}
-
 private fun actionLine(o: ActionOutcome): String {
     val what = when (o.action) {
         ActionType.FEED_MEAL -> "lui donner un repas"
@@ -90,9 +65,9 @@ private fun actionLine(o: ActionOutcome): String {
         ActionType.HEAL -> "le soigner"
     }
     return if (o.refused) {
-        "Ton humain vient d'essayer de $what, et tu as refusé (pas envie, pas besoin, ou trop fatigué)."
+        "ton humain a essayé de $what, et tu as refusé (pas envie, pas besoin, ou trop fatigué)."
     } else {
-        "Ton humain vient de $what : c'est fait, réagis-y."
+        "ton humain vient de $what : c'est fait, réagis-y."
     }
 }
 
@@ -105,13 +80,13 @@ fun buildPrompt(
     said: String,
     outcome: ActionOutcome?,
     history: List<TalkTurn> = emptyList(),
-    traits: List<String> = emptyList(),
-    weather: String? = null,
+    surroundings: Surroundings? = null,
     tuning: Tuning = Tuning.DEFAULT,
 ): String {
     val v = voiceOf(c.lineage)
     val species = c.lineage?.name?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "Créature"
     val name = c.name.ifBlank { "le petit" }
+    val s = surroundings ?: Surroundings(c.lastUpdate, java.time.ZoneOffset.UTC)
     return buildString {
         appendLine("Tu es $name, une petite créature virtuelle de l'espèce $species, dans un jeu de compagnon pour téléphone.")
         appendLine("Ton : mignon, absurde, avec une pointe sombre. Tu n'es jamais méchant ni vulgaire.")
@@ -119,16 +94,12 @@ fun buildPrompt(
         appendLine(phaseStyle(c.phase))
         appendLine("Exemples de ta façon de parler : " + voiceExamples(c.lineage).joinToString(" / ") { "« $it »" })
         appendLine()
-        appendLine("Ton état actuel (ne le contredis jamais) :")
-        appendLine("- " + Need.entries.joinToString(", ") { needLine(it, tuning.tierOf(c.needs[it])) })
-        if (c.asleep) appendLine("- Tu dors : tu réponds en grommelant à moitié endormi.")
-        if (c.illnesses.isNotEmpty()) appendLine("- Tu es " + c.illnesses.keys.joinToString(" et ") { illnessName(it) } + ".")
-        if (traits.isNotEmpty()) appendLine("- Ton caractère : " + traits.joinToString(", ") + ".")
-        if (c.phase == Phase.ELDER) appendLine("- Tu es âgé.")
-        weather?.let { appendLine("- Dehors : $it.") }
-        outcome?.let { appendLine("- " + actionLine(it)) }
+        appendLine("Qui tu es et comment tu vas en ce moment (des faits : ne les contredis jamais, n'en invente pas d'autres) :")
+        portrait(c, s, tuning).forEach { appendLine("- $it") }
+        outcome?.let { appendLine("- À l'instant : " + actionLine(it)) }
         appendLine()
         appendLine("Règles : réponds en français, en une ou deux phrases courtes (moins de 25 mots), à la première personne.")
+        appendLine("Laisse transparaître ton ressenti et, si quelque chose presse, ton besoin le plus pressé, avec ta voix, sans citer de chiffres.")
         appendLine("Pas de guillemets, pas d'émoji, pas de didascalie, ne dis jamais que tu es une IA ou un programme.")
         appendLine("Tu ne peux rien faire toi-même : ne prétends pas manger, te laver ou dormir si ton état ne le dit pas.")
         if (history.isNotEmpty()) {

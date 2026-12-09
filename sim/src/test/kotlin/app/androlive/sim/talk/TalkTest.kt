@@ -6,6 +6,12 @@ import app.androlive.sim.Lineage
 import app.androlive.sim.Needs
 import app.androlive.sim.Phase
 import app.androlive.sim.T0
+import app.androlive.sim.ZONE
+import app.androlive.sim.ActionRecord
+import app.androlive.sim.CareStats
+import app.androlive.sim.Need
+import app.androlive.sim.SleepKind
+import java.time.Duration
 import app.androlive.sim.creature
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -157,9 +163,11 @@ class TalkTest {
         @Test
         fun `la consigne decrit l'etat reel et l'action faite`() {
             val c = creature(Lineage.BULBE, needs = Needs.FULL.copy(hunger = 5.0)).copy(name = "Gloup")
-            val p = buildPrompt(c, "Coucou", ActionOutcome(ActionType.WASH, refused = false), traits = listOf("Câlin"))
+            val s = Surroundings(T0, ZONE, traits = listOf("Câlin"))
+            val p = buildPrompt(c, "Coucou", ActionOutcome(ActionType.WASH, refused = false), surroundings = s)
             assertTrue("Gloup" in p)
-            assertTrue("faim : au plus mal" in p)
+            assertTrue("ventre plein 5/100 (vide" in p)
+            assertTrue("Besoins, du plus pressé au moins pressé : manger" in p)
             assertTrue("le laver" in p)
             assertTrue("Câlin" in p)
             assertTrue("blub" in p)
@@ -172,7 +180,7 @@ class TalkTest {
             val history = (1..40).map { TalkTurn(it % 2 == 0, "réplique numéro $it ".repeat(5)) }
             val p = buildPrompt(c, "x".repeat(5000), null, history)
             assertFalse("réplique numéro 1 " in p)
-            assertTrue(p.length < 3500, "consigne de ${p.length} caractères")
+            assertTrue(p.length < 4500, "consigne de ${p.length} caractères")
         }
     }
 
@@ -195,6 +203,58 @@ class TalkTest {
         fun `coupe proprement une reponse trop longue`() {
             val long = "Je suis content. " + "Vraiment très très content ".repeat(20)
             assertEquals("Je suis content.", cleanReply(long, "Pif"))
+        }
+    }
+
+    @Nested
+    inner class Portrait {
+        private val s = Surroundings(T0, ZONE, weather = "pluie, 8 °C", companions = listOf("ton enfant Pif, un bébé"))
+
+        @Test
+        fun `age, phase, forme et moment de la journee`() {
+            val c = creature(Lineage.PLUMO, Phase.TEEN)
+            val lines = portrait(c, s).joinToString("\n")
+            assertTrue("Âge : 3 jours ; tu es un ado" in lines, lines)
+            assertTrue("lundi, 12 h 00, midi" in lines, lines)
+            assertTrue("Dehors : pluie, 8 °C" in lines, lines)
+            assertTrue("ton enfant Pif" in lines, lines)
+        }
+
+        @Test
+        fun `un bebe de quelques heures`() {
+            val lines = portrait(creature(phase = Phase.BABY), s).joinToString("\n")
+            assertTrue("Âge : 1 heures ; tu es un bébé" in lines, lines)
+        }
+
+        @Test
+        fun `ressenti et besoins suivent les jauges`() {
+            val fine = creature()
+            assertEquals("très heureux, tout va bien", feeling(fine))
+            assertTrue(needsByUrgency(fine).isEmpty())
+
+            val rough = creature(needs = Needs.FULL.copy(hunger = 5.0, clean = 25.0))
+                .copy(emptySince = mapOf(Need.HUNGER to T0.minus(Duration.ofHours(3))))
+            assertEquals(listOf("manger", "être lavé"), needsByUrgency(rough))
+            val lines = portrait(rough, s).joinToString("\n")
+            assertTrue("vide depuis 3 h" in lines, lines)
+            assertTrue("Ressenti : mal" in lines, lines)
+        }
+
+        @Test
+        fun `detresse, sommeil, maladie et soins recents`() {
+            val c = creature(asleep = true, sleepKind = SleepKind.NAP, sleepUntil = T0.plus(Duration.ofMinutes(40)), distress = 30.0)
+                .copy(
+                    illnesses = mapOf(Illness.RHUME to T0.minus(Duration.ofHours(5))),
+                    recentActions = listOf(ActionRecord(ActionType.FEED_MEAL, T0.minus(Duration.ofMinutes(10)))),
+                    lifeStats = CareStats(actions = mapOf(ActionType.PET to 12)),
+                )
+            val lines = portrait(c, s).joinToString("\n")
+            assertTrue("oublié" in lines, lines)
+            assertTrue("une sieste (encore 40 min)" in lines, lines)
+            assertTrue("enrhumé depuis 5 h" in lines, lines)
+            assertTrue("un repas il y a 10 min" in lines, lines)
+            assertTrue("12 caresses" in lines, lines)
+            assertTrue("un remède (ou du temps) pour le rhume" in lines, lines)
         }
     }
 }

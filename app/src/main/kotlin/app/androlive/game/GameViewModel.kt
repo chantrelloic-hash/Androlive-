@@ -33,7 +33,9 @@ import app.androlive.sim.talk.MAX_SAID
 import app.androlive.sim.talk.Situation
 import app.androlive.sim.talk.TalkTurn
 import app.androlive.sim.talk.actionSituation
+import app.androlive.sim.talk.Surroundings
 import app.androlive.sim.talk.buildPrompt
+import app.androlive.sim.talk.feeling
 import app.androlive.sim.talk.fallbackSituation
 import app.androlive.sim.talk.parseIntent
 import app.androlive.sim.talk.writtenLine
@@ -270,14 +272,7 @@ class GameViewModel(private val app: AndroliveApp) : ViewModel() {
             val c = _state.value.creature ?: return@launch
             _state.update { it.copy(thinking = true) }
             val history = _state.value.talk.dropLast(1)
-            val prompt = buildPrompt(
-                c,
-                said,
-                outcome?.first,
-                history,
-                traits = c.traits.map { traitLabel(it.trait) } + listOfNotNull(c.scar?.let(::traitLabel)),
-                weather = _state.value.weather?.let { w -> "${skyWords(w.sky)}, ${"%.0f".format(w.tempC)} °C" },
-            )
+            val prompt = buildPrompt(c, said, outcome?.first, history, surroundings(c))
             val spoken = app.talker.speak(voicePrefs.value, prompt, c.name) {
                 outcome?.second ?: writtenLine(c.lineage, c.phase, fallbackSituation(intent, outcome?.first, c), lineSeed++)
             }
@@ -290,6 +285,32 @@ class GameViewModel(private val app: AndroliveApp) : ViewModel() {
                 )
             }
         }
+    }
+
+    /** Tout ce que l'écran sait autour de la créature, en clair pour l'IA. */
+    private fun surroundings(c: Creature): Surroundings {
+        val st = _state.value
+        val others = st.members.filter { it.id != c.id && it.phase != Phase.DEAD }.map { m ->
+            val who = when {
+                m.role == Role.CHILD -> "ton enfant"
+                c.role == Role.CHILD -> "ton parent"
+                else -> "un proche"
+            }
+            val what = if (m.phase == Phase.EGG) "encore dans son œuf" else "${m.form?.displayName ?: "créature"}, ${feeling(m)}"
+            "$who ${m.name.ifBlank { "" }} ($what)".replace("  ", " ")
+        }
+        return Surroundings(
+            now = clock.now(),
+            zone = ZoneId.systemDefault(),
+            weather = st.weather?.let { w -> "${skyWords(w.sky)}, ${"%.0f".format(w.tempC)} °C" + (w.oddity?.let { o -> ", ${oddityLabel(o).lowercase()}" } ?: "") },
+            season = st.weather?.let { seasonLabel(it.season) },
+            traits = c.traits.map { traitLabel(it.trait) },
+            scar = c.scar?.let(::traitLabel),
+            familyTrait = c.familyTrait?.let(::traitLabel),
+            souvenir = c.heirloom?.let(::souvenirLabel),
+            companions = others,
+            visitor = st.lodger?.let { lodgerName(it.kind) },
+        )
     }
 
     // ---- Réglages de la voix ----

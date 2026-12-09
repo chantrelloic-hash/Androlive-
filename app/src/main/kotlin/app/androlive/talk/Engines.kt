@@ -57,7 +57,6 @@ class NanoEngine {
                     is DownloadStatus.DownloadProgress -> NanoState.Downloading(s.totalBytesDownloaded / 1_000_000)
                     is DownloadStatus.DownloadCompleted -> NanoState.Available
                     is DownloadStatus.DownloadFailed -> NanoState.Failed(s.e.message ?: "échec du téléchargement")
-                    else -> NanoState.Downloading(null)
                 }
             },
         )
