@@ -12,6 +12,10 @@ Déjà en place : traits de caractère secrets et cicatrices, météo simulée a
 
 Depuis : la partie survit aux mises à jour (migrations de base), un carnet d'évolution montre les 18 formes (celles déjà vues sont dessinées), et la page « La lignée » range chaque créature par génération. Un ancien bien soigné pond un œuf : parent et enfant vivent ensemble (compagnie, rhume qui passe de l'un à l'autre, repas chipé), et l'enfant prend la suite quand le parent s'en va. Toutes les une à deux semaines, un colocataire passe un à trois jours (un escargot philosophe, un pigeon agent immobilier…) : il n'a que faim et humeur, ne meurt jamais, et repart content ou furieux.
 
+Interactions : glisser le doigt sur la créature la caresse (elle ferme les yeux et se penche vers la main), une pichenette la fait sursauter, trois d'affilée la font rire ; son regard suit le doigt. Chaque action a sa vibration et une réplique dans la voix de l'espèce.
+
+On peut aussi lui écrire. Les ordres simples (« à table », « au bain », « bonne nuit ») sont compris sans IA et passent par le moteur comme les boutons. La réponse vient de Gemini Nano sur le téléphone (gratuit, hors ligne), ou de Gemini en ligne avec une clé API (option désactivée par défaut), ou des textes écrits quand aucune IA ne répond. L'IA ne fait que parler : elle ne touche jamais à la simulation. Réglages dans « Voix de la bestiole ».
+
 ## Principes
 
 - **Simulation honnête** : tout se calcule à partir des horodatages (`maintenant - dernière mise à jour`). Aucun minuteur ne tourne en arrière-plan.

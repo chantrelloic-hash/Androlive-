@@ -6,6 +6,8 @@ import app.androlive.data.GameRepository
 import app.androlive.reminders.ReminderScheduler
 import app.androlive.reminders.ReminderSettings
 import app.androlive.sim.Hemisphere
+import app.androlive.talk.Talker
+import app.androlive.talk.VoiceSettings
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -24,6 +26,8 @@ class AndroliveApp : Application() {
     }
     val clock: GameClock by lazy { GameClock(this) }
     val reminderSettings: ReminderSettings by lazy { ReminderSettings(this) }
+    val voiceSettings: VoiceSettings by lazy { VoiceSettings(this) }
+    val talker: Talker by lazy { Talker() }
 
     override fun onCreate() {
         super.onCreate()

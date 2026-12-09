@@ -15,6 +15,12 @@ enum class Reaction(val seconds: Float) {
     HEAL(1.5f),
     REFUSE(1.0f),
     YAWN(1.4f),
+    /** Une pichenette : il sursaute. */
+    POKE(0.7f),
+    /** Pichenettes d'affilée : il se tortille de rire. */
+    TICKLE(1.4f),
+    /** Pendant qu'on le caresse du doigt (rejouée en boucle tant que le doigt glisse). */
+    PURR(1.0f),
 }
 
 /**
@@ -96,6 +102,21 @@ fun poseAt(t: Float, look: Look, reaction: Reaction? = null, sinceReaction: Floa
             tilt = sin(p * 2 * PI.toFloat()) * 5f
         }
         Reaction.HEAL -> stretch += sin(p * PI.toFloat()) * 0.05f
+        Reaction.POKE -> {
+            // Écrasé d'un coup, puis rebond.
+            val k = 1 - p
+            stretch += if (p < 0.2f) -0.12f * (p / 0.2f) else 0.1f * sin((p - 0.2f) / 0.8f * PI.toFloat()) * k
+            hop = if (p > 0.2f) sin((p - 0.2f) / 0.8f * PI.toFloat()) * 5f * springy else 0f
+        }
+        Reaction.TICKLE -> {
+            tilt = sin(p * 14 * PI.toFloat()) * 9f * (1 - p * 0.6f)
+            stretch += abs(sin(p * 10 * PI.toFloat())) * 0.05f
+            mouth = 0.4f + 0.3f * abs(sin(p * 12 * PI.toFloat()))
+        }
+        Reaction.PURR -> {
+            stretch += sin(p * 2 * PI.toFloat()) * 0.02f
+            tilt = sin(p * 2 * PI.toFloat()) * 3f
+        }
         Reaction.REFUSE -> tilt = sin(p * 6 * PI.toFloat()) * 12f * (1 - p)
         Reaction.YAWN -> {
             mouth = sin(PI.toFloat() * p)
@@ -106,7 +127,7 @@ fun poseAt(t: Float, look: Look, reaction: Reaction? = null, sinceReaction: Floa
 
     val blink = when {
         look.asleep -> 1f
-        active == Reaction.WASH || active == Reaction.LOVE -> 1f
+        active == Reaction.WASH || active == Reaction.LOVE || active == Reaction.PURR || active == Reaction.TICKLE -> 1f
         else -> blinkAt(t)
     }
     val (lx, ly) = if (look.asleep) 0f to 0f else gazeAt(t)

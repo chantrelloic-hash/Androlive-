@@ -96,13 +96,13 @@ private fun DrawScope.drawEye(f: FaceSpec, look: Look, pose: Pose, ex: Float, ey
             drawArc(INK, 10f, 160f, false, Offset(ex - r, ey - r * 0.9f), Size(r * 2, r * 1.4f), style = roundStroke(lineW))
             return
         }
-        pose.reaction == Reaction.LOVE || pose.reaction == Reaction.HEAL -> {
+        pose.reaction == Reaction.LOVE || pose.reaction == Reaction.HEAL || pose.reaction == Reaction.PURR -> {
             // « ^ » : yeux qui sourient.
             drawArc(INK, 200f, 140f, false, Offset(ex - r, ey - r * 0.2f), Size(r * 2, r * 1.6f), style = roundStroke(lineW))
             return
         }
-        pose.reaction == Reaction.WASH -> {
-            // « > < » : yeux plissés sous l'eau.
+        pose.reaction == Reaction.WASH || pose.reaction == Reaction.TICKLE -> {
+            // « > < » : yeux plissés sous l'eau ou de rire.
             val p = Path().apply {
                 moveTo(ex - side * r * 0.9f, ey - r * 0.7f)
                 lineTo(ex + side * r * 0.5f, ey)
@@ -111,6 +111,13 @@ private fun DrawScope.drawEye(f: FaceSpec, look: Look, pose: Pose, ex: Float, ey
             drawPath(p, INK, style = roundStroke(lineW))
             return
         }
+    }
+    if (pose.reaction == Reaction.POKE) {
+        // Yeux ronds de surprise, pupille minuscule.
+        oval(Color.White, ex, ey, r * 1.05f, r * 1.15f)
+        drawCircle(INK, r * 1.05f, Offset(ex, ey), style = roundStroke(lineW * 0.6f))
+        oval(ink, ex, ey, r * 0.32f, r * 0.32f)
+        return
     }
     var open = 1f - pose.blink
     if (look.tired || f.heavyLids) open *= 0.55f
@@ -167,6 +174,7 @@ private fun DrawScope.drawMouth(f: FaceSpec, look: Look, pose: Pose) {
             oval(MOUTH, x, y, r * 0.95f, h)
             oval(Color(0xFFE8737F), x, y + h * 0.45f, r * 0.6f, h * 0.4f)
         }
+        pose.reaction == Reaction.POKE -> oval(MOUTH, x, y, r * 0.45f, r * 0.55f)
         pose.reaction == Reaction.PLAY || pose.reaction == Reaction.LOVE -> {
             // Grand sourire ouvert.
             drawArc(MOUTH, 0f, 180f, true, Offset(x - r * 1.3f, y - r * 0.9f), Size(r * 2.6f, r * 2.2f))
@@ -183,7 +191,7 @@ private fun DrawScope.drawMouth(f: FaceSpec, look: Look, pose: Pose) {
             }
             drawPath(p, ink, style = roundStroke(w))
         }
-        look.expression == Expression.HAPPY || pose.reaction == Reaction.HEAL ->
+        look.expression == Expression.HAPPY || pose.reaction == Reaction.HEAL || pose.reaction == Reaction.PURR ->
             drawArc(ink, 20f, 140f, false, Offset(x - r * 1.1f, y - r * 1.0f), Size(r * 2.2f, r * 1.5f), style = roundStroke(w))
         else ->
             drawArc(ink, 30f, 120f, false, Offset(x - r * 0.7f, y - r * 0.6f), Size(r * 1.4f, r * 0.9f), style = roundStroke(w))
